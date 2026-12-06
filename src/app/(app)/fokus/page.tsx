@@ -1,7 +1,7 @@
 import { requireProfile } from "@/lib/profile";
 import { todayISO } from "@/lib/dates";
 import { nowMinutes, zoneAt, ZONES } from "@/lib/chrono";
-import { DEFAULT_PLAN } from "@/lib/focus";
+import { presetsFromPrefs } from "@/lib/focus";
 import { FocusView } from "@/components/focus/FocusView";
 
 export const metadata = { title: "Sesi Fokus" };
@@ -36,13 +36,14 @@ export default async function FokusPage({ searchParams }: { searchParams: Promis
   const chrono = profile.prefs.chrono;
   const zone = chrono ? zoneAt(chrono, nowMinutes(tz)) : null;
 
+  const presets = presetsFromPrefs(profile.prefs);
+
   return (
     <FocusView
+      presets={presets}
       today={today}
       tasks={tasks.map((t) => ({ id: t.id, title: t.title, top: !!t.is_top }))}
       tracks={(tracksRes.data ?? []).map((t) => ({ id: t.id, name: `${t.icon ? t.icon + " " : ""}${t.name}` }))}
-      videos={profile.prefs.focusVideos ?? []}
-      plan={profile.prefs.focusPlan ?? DEFAULT_PLAN}
       preselectTask={task ?? null}
       zone={zone ? { key: zone, label: ZONES[zone].label, hint: ZONES[zone].hint } : null}
     />

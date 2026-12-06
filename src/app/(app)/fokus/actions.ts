@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getUser } from "@/lib/supabase/server";
-import { youtubeEmbed, type FocusPlan, type FocusVideo } from "@/lib/focus";
+import { presetsFromPrefs, youtubeEmbed, type FocusPlan, type FocusPreset, type FocusVideo } from "@/lib/focus";
 import type { Prefs } from "@/lib/prefs";
 import { toggleTask } from "@/app/(app)/actions";
 
@@ -30,6 +30,42 @@ export async function addFocusVideo(title: string, url: string) {
 
 export async function deleteFocusVideo(id: string) {
   return withPrefs((p) => ({ ...p, focusVideos: (p.focusVideos ?? []).filter((v) => v.id !== id) }));
+}
+
+const clampN = (n: number, a: number, b: number) => Math.max(a, Math.min(b, Math.round(Number(n) || a)));
+
+/** Simpan (tambah/ubah) satu preferensi sesi. */
+export async function saveFocusPreset(input: FocusPreset) {
+  const url = input.videoUrl?.trim() || null;
+  if (url && !youtubeEmbed(url)) return { error: "Tautan bukan video/playlist YouTube yang valid." };
+  const preset: FocusPreset = {
+    id: input.id ? input.id.slice(0, 60) : crypto.randomUUID(),
+    name: input.name?.trim().slice(0, 50) || "Sesi fokus",
+    plan: {
+      focus: clampN(input.plan.focus, 5, 180),
+      brk: clampN(input.plan.brk, 1, 60),
+      long: clampN(input.plan.long, 1, 60),
+      cycles: clampN(input.plan.cycles, 1, 12),
+      auto: !!input.plan.auto,
+    },
+    videoUrl: url ? url.slice(0, 300) : null,
+    videoTitle: url ? input.videoTitle?.trim().slice(0, 80) || "Video YouTube" : null,
+    sound: url ? null : input.sound?.slice(0, 60) || null,
+    keepAwake: input.keepAwake !== false,
+  };
+  let savedId = preset.id;
+  const res = await withPrefs((p) => {
+    const list = presetsFromPrefs(p);
+    if (!list.some((x) => x.id === preset.id) && list.length >= 20) return { error: "Maksimal 20 preferensi." };
+    savedId = preset.id;
+    const next = list.some((x) => x.id === preset.id) ? list.map((x) => (x.id === preset.id ? preset : x)) : [...list, preset];
+    return { ...p, focusPresets: next };
+  });
+  return "error" in res && res.error ? res : { ok: true, id: savedId };
+}
+
+export async function deleteFocusPreset(id: string) {
+  return withPrefs((p) => ({ ...p, focusPresets: presetsFromPrefs(p).filter((x) => x.id !== id) }));
 }
 
 export async function saveFocusPlan(plan: FocusPlan) {

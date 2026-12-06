@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pause, Play, SkipForward, Square, Trash2, Plus, Star, Timer } from "lucide-react";
+import { Pause, Play, SkipForward, Square, Trash2, Plus, Star, Timer, Pencil } from "lucide-react";
 import { useFocus, PHASE_LABEL, VIDEO_SLOT_ID } from "./FocusProvider";
 import { useMusic } from "@/components/music/MusicProvider";
-import { PRESETS, planMinutes, youtubeEmbed, fmtClock, type FocusPlan, type FocusVideo } from "@/lib/focus";
-import { addFocusVideo, deleteFocusVideo, finishFocusSession, saveFocusPlan } from "@/app/(app)/fokus/actions";
+import { DEFAULT_PLAN, PRESETS, planLabel, planMinutes, youtubeEmbed, fmtClock, type FocusPlan, type FocusPreset } from "@/lib/focus";
+import { deleteFocusPreset, finishFocusSession, saveFocusPreset } from "@/app/(app)/fokus/actions";
 
 type TaskOpt = { id: string; title: string; top: boolean };
 type TrackOpt = { id: string; name: string };
@@ -16,8 +16,7 @@ type Props = {
   today: string;
   tasks: TaskOpt[];
   tracks: TrackOpt[];
-  videos: FocusVideo[];
-  plan: FocusPlan;
+  presets: FocusPreset[];
   preselectTask: string | null;
   zone: { key: string; label: string; hint: string } | null;
 };
@@ -31,37 +30,56 @@ export function FocusView(p: Props) {
 
 // ---------------------------------------------------------------- Persiapan
 
-function FocusSetup({ tasks, tracks, videos, plan: initialPlan, preselectTask, zone }: Props) {
+const LAST_KEY = "setapak.focus.last";
+
+function FocusSetup({ tasks, tracks, presets, preselectTask, zone }: Props) {
   const f = useFocus();
   const music = useMusic();
+  const router = useRouter();
+  const [presetId, setPresetId] = useState<string>(presets[0]?.id ?? "");
+  const [editing, setEditing] = useState<FocusPreset | "new" | null>(null);
   const [taskId, setTaskId] = useState<string>(preselectTask ?? tasks[0]?.id ?? "");
   const [trackId, setTrackId] = useState<string>("");
-  const [plan, setPlan] = useState<FocusPlan>(initialPlan);
-  const [amb, setAmb] = useState<string>(videos[0] ? `yt:${videos[0].id}` : "none");
-  const [keepAwake, setKeepAwake] = useState(true);
-  const [, start] = useTransition();
+  const [showTasks, setShowTasks] = useState(!!preselectTask);
 
-  const presetKey = PRESETS.find((x) => x.plan.focus === plan.focus && x.plan.brk === plan.brk && x.plan.cycles === plan.cycles)?.key ?? "custom";
-  const total = planMinutes(plan);
-  const sounds = music.items;
+  // Ingat preferensi terakhir yang dipakai di perangkat ini.
+  useEffect(() => {
+    try {
+      const last = localStorage.getItem(LAST_KEY);
+      if (last && presets.some((p) => p.id === last)) setPresetId(last);
+    } catch {}
+  }, [presets]);
+
+  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
 
   function begin() {
+    if (!preset) return;
     const task = tasks.find((t) => t.id === taskId) ?? null;
     const track = tracks.find((t) => t.id === trackId) ?? null;
-    const vid = amb.startsWith("yt:") ? videos.find((v) => `yt:${v.id}` === amb) : null;
-    const embed = vid ? youtubeEmbed(vid.url) : null;
-    const sound = amb.startsWith("snd:") ? amb.slice(4) : null;
+    const embed = preset.videoUrl ? youtubeEmbed(preset.videoUrl) : null;
+    const sound = embed ? null : preset.sound ?? null;
+    try { localStorage.setItem(LAST_KEY, preset.id); } catch {}
     f.start({
-      plan,
+      plan: preset.plan,
       task: task ? { id: task.id, title: task.title } : null,
       track: track ? { id: track.id, name: track.name } : null,
-      video: vid && embed ? { title: vid.title, embed } : null,
+      video: embed ? { title: preset.videoTitle || preset.name, embed } : null,
       sound,
       soundTitle: sound ? music.titleOf(sound) : null,
-      keepAwake,
+      keepAwake: preset.keepAwake !== false,
     });
-    start(() => { saveFocusPlan(plan); });
   }
+
+  if (editing) {
+    return (
+      <PresetEditor
+        initial={editing === "new" ? null : editing}
+        onDone={(id) => { setEditing(null); if (id) setPresetId(id); router.refresh(); }}
+      />
+    );
+  }
+
+  const selectedTask = tasks.find((t) => t.id === taskId);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
@@ -76,20 +94,49 @@ function FocusSetup({ tasks, tracks, videos, plan: initialPlan, preselectTask, z
         )}
       </header>
 
-      <Card title="1 · Fokus pada">
-        <div className="flex flex-col gap-1.5">
-          {tasks.map((t) => (
-            <Choice key={t.id} on={taskId === t.id} onClick={() => setTaskId(t.id)}>
-              {t.top && <Star size={14} className="shrink-0 fill-[#E3A33B] text-[#E3A33B]" aria-label="Prioritas utama" />}
-              <span className="truncate">{t.title}</span>
-            </Choice>
-          ))}
-          <Choice on={taskId === ""} onClick={() => setTaskId("")}><span className="text-muted">Tanpa task tertentu</span></Choice>
-          {!tasks.length && <p className="text-xs text-muted">Belum ada task hari ini. <Link href="/task" className="font-semibold text-accent">Tambah task</Link></p>}
+      <Card title="1 · Pilih preferensi sesi">
+        <div className="flex flex-col gap-2">
+          {presets.map((p) => {
+            const on = preset?.id === p.id;
+            return (
+              <div key={p.id} className={`flex items-center gap-2 rounded-xl border p-1 pl-3 ${on ? "border-accent bg-accent-soft" : "border-line"}`}>
+                <button type="button" aria-pressed={on} onClick={() => setPresetId(p.id)} className="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center text-left">
+                  <span className="truncate font-semibold">{p.name}</span>
+                  <span className="truncate text-xs text-muted">{planLabel(p.plan)} · {ambienceLabel(p, music.titleOf)}</span>
+                </button>
+                <button type="button" onClick={() => setEditing(p)} aria-label={`Ubah ${p.name}`} className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted">
+                  <Pencil size={16} aria-hidden />
+                </button>
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => setEditing("new")} className="flex min-h-11 items-center gap-2 self-start rounded-lg px-2 text-sm font-semibold text-accent">
+            <Plus size={16} aria-hidden />Buat preferensi baru
+          </button>
         </div>
+      </Card>
+
+      <Card title="2 · Kerjakan apa? (opsional)">
+        {!showTasks ? (
+          <button type="button" onClick={() => setShowTasks(true)} className="flex min-h-11 items-center justify-between gap-2 rounded-xl border border-line px-3 text-left text-sm">
+            <span className="truncate">{selectedTask ? <>{selectedTask.top && "⭐ "}{selectedTask.title}</> : <span className="text-muted">Tanpa task tertentu</span>}</span>
+            <span className="shrink-0 text-xs font-semibold text-accent">Ganti</span>
+          </button>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {tasks.map((t) => (
+              <Choice key={t.id} on={taskId === t.id} onClick={() => { setTaskId(t.id); setShowTasks(false); }}>
+                {t.top && <Star size={14} className="shrink-0 fill-[#E3A33B] text-[#E3A33B]" aria-label="Prioritas utama" />}
+                <span className="truncate">{t.title}</span>
+              </Choice>
+            ))}
+            <Choice on={taskId === ""} onClick={() => { setTaskId(""); setShowTasks(false); }}><span className="text-muted">Tanpa task tertentu</span></Choice>
+            {!tasks.length && <p className="text-xs text-muted">Belum ada task hari ini. <Link href="/task" className="font-semibold text-accent">Tambah task</Link></p>}
+          </div>
+        )}
         {tracks.length > 0 && (
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-            Catat durasinya ke track (opsional)
+            Catat durasinya ke track
             <select className="field" value={trackId} onChange={(e) => setTrackId(e.target.value)}>
               <option value="">— Tidak dicatat —</option>
               {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -98,12 +145,71 @@ function FocusSetup({ tasks, tracks, videos, plan: initialPlan, preselectTask, z
         )}
       </Card>
 
-      <Card title="2 · Durasi">
+      <button type="button" onClick={begin} disabled={!preset} className="btn btn-primary min-h-14 flex-col gap-0 text-base">
+        <span className="flex items-center gap-2"><Play size={18} fill="currentColor" aria-hidden />Mulai sesi fokus</span>
+        {preset && <span className="text-xs font-normal opacity-85">{preset.name} · {planLabel(preset.plan)}{preset.videoUrl ? " · ▶ video diputar" : ""}</span>}
+      </button>
+    </div>
+  );
+}
+
+function ambienceLabel(p: FocusPreset, titleOf: (c: string) => string) {
+  if (p.videoUrl) return `▶ ${p.videoTitle || "Video YouTube"}`;
+  if (p.sound) return `♪ ${titleOf(p.sound)}`;
+  return "Hening";
+}
+
+/** Buat/ubah preferensi: nama, durasi, dan suasana (video YouTube ATAU suara). */
+function PresetEditor({ initial, onDone }: { initial: FocusPreset | null; onDone: (savedId?: string) => void }) {
+  const music = useMusic();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [plan, setPlan] = useState<FocusPlan>(initial?.plan ?? DEFAULT_PLAN);
+  const [mode, setMode] = useState<"video" | "suara" | "hening">(initial?.videoUrl ? "video" : initial?.sound ? "suara" : "video");
+  const [url, setUrl] = useState(initial?.videoUrl ?? "");
+  const [videoTitle, setVideoTitle] = useState(initial?.videoTitle ?? "");
+  const [sound, setSound] = useState(initial?.sound ?? music.items[0]?.choice ?? "amb:rain");
+  const [keepAwake, setKeepAwake] = useState(initial?.keepAwake !== false);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const presetKey = PRESETS.find((x) => x.plan.focus === plan.focus && x.plan.brk === plan.brk && x.plan.cycles === plan.cycles)?.key ?? "custom";
+  const total = planMinutes(plan);
+  const urlOk = !url || !!youtubeEmbed(url);
+
+  const save = () =>
+    start(async () => {
+      setErr(null);
+      if (mode === "video" && !youtubeEmbed(url)) return setErr("Tempel tautan video atau playlist YouTube yang valid.");
+      const r = await saveFocusPreset({
+        id: initial?.id ?? "",
+        name: name || (mode === "video" ? videoTitle || "Sesi + video" : PRESETS.find((x) => x.key === presetKey)?.label ?? "Sesi fokus"),
+        plan,
+        videoUrl: mode === "video" ? url : null,
+        videoTitle: mode === "video" ? videoTitle : null,
+        sound: mode === "suara" ? sound : null,
+        keepAwake,
+      });
+      if (r && "error" in r && r.error) return setErr(r.error);
+      onDone(r && "id" in r ? r.id : undefined);
+    });
+
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-5">
+      <header className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">{initial ? "Ubah preferensi" : "Preferensi baru"}</h1>
+        <button type="button" onClick={() => onDone()} className="btn text-sm">Batal</button>
+      </header>
+
+      <Card title="Nama">
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder="mis. Pomodoro + Study with me" autoFocus />
+      </Card>
+
+      <Card title="Durasi">
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((x) => (
             <Pill key={x.key} on={presetKey === x.key} onClick={() => setPlan({ ...plan, ...x.plan })}>{x.label}</Pill>
           ))}
-          <Pill on={presetKey === "custom"} onClick={() => setPlan({ ...plan, focus: plan.focus === 30 ? 45 : 30, brk: 5, cycles: 3 })}>Atur sendiri</Pill>
+          <Pill on={presetKey === "custom"} onClick={() => setPlan({ ...plan, focus: 30, brk: 5, cycles: 3 })}>Atur sendiri</Pill>
         </div>
         {presetKey === "custom" && (
           <div className="grid grid-cols-3 gap-2">
@@ -114,7 +220,6 @@ function FocusSetup({ tasks, tracks, videos, plan: initialPlan, preselectTask, z
         )}
         <p className="text-xs text-muted">
           Total ± {Math.floor(total / 60) ? `${Math.floor(total / 60)} jam ` : ""}{total % 60 ? `${total % 60} menit` : ""} · fokus {plan.focus * plan.cycles} menit
-          {plan.cycles > 4 ? ` · jeda panjang ${plan.long} menit tiap 4 putaran` : ""}
         </p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={plan.auto} onChange={(e) => setPlan({ ...plan, auto: e.target.checked })} className="size-4 accent-[var(--accent)]" />
@@ -122,83 +227,54 @@ function FocusSetup({ tasks, tracks, videos, plan: initialPlan, preselectTask, z
         </label>
       </Card>
 
-      <Card title="3 · Suasana">
-        <VideoShelf videos={videos} amb={amb} setAmb={setAmb} />
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold text-muted">Atau suara (tetap berbunyi saat layar HP terkunci)</span>
+      <Card title="Suasana">
+        <div className="flex flex-wrap gap-1.5" role="radiogroup">
+          <Pill on={mode === "video"} onClick={() => setMode("video")}>▶ Video YouTube</Pill>
+          <Pill on={mode === "suara"} onClick={() => setMode("suara")}>♪ Suara</Pill>
+          <Pill on={mode === "hening"} onClick={() => setMode("hening")}>Hening</Pill>
+        </div>
+        {mode === "video" && (
+          <div className="flex flex-col gap-2">
+            <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Tempel tautan YouTube, mis. https://youtu.be/…" inputMode="url" />
+            {!urlOk && <p className="text-xs text-neg">Itu bukan tautan video/playlist YouTube.</p>}
+            <input className="field" value={videoTitle} onChange={(e) => setVideoTitle(e.target.value)} maxLength={80} placeholder="Judul video (opsional), mis. Study with me 2 jam" />
+            <p className="text-xs text-muted">Video diputar otomatis lengkap dengan suaranya saat sesi dimulai, lewat pemutar resmi YouTube. Di HP, video berhenti bila layar dikunci.</p>
+          </div>
+        )}
+        {mode === "suara" && (
           <div className="flex flex-wrap gap-1.5">
-            <Pill on={amb === "none"} onClick={() => setAmb("none")}>Hening</Pill>
-            {sounds.map((s) => (
-              <Pill key={s.choice} on={amb === `snd:${s.choice}`} onClick={() => setAmb(`snd:${s.choice}`)}>{s.title}</Pill>
+            {music.items.map((s) => (
+              <Pill key={s.choice} on={sound === s.choice} onClick={() => setSound(s.choice)}>{s.title}</Pill>
             ))}
           </div>
-        </div>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={keepAwake} onChange={(e) => setKeepAwake(e.target.checked)} className="size-4 accent-[var(--accent)]" />
           Layar tetap menyala selama sesi
         </label>
       </Card>
 
-      <button type="button" onClick={begin} className="btn btn-primary min-h-14 text-base">
-        <Play size={18} fill="currentColor" aria-hidden />Mulai sesi fokus
-      </button>
+      {err && <p className="text-sm text-neg" role="alert">{err}</p>}
+      <div className="flex gap-2">
+        <button type="button" onClick={save} disabled={pending} className="btn btn-primary flex-1">{pending ? "Menyimpan…" : "Simpan preferensi"}</button>
+        {initial && <DeletePreset id={initial.id} onDone={() => onDone()} />}
+      </div>
     </div>
   );
 }
 
-function VideoShelf({ videos, amb, setAmb }: { videos: FocusVideo[]; amb: string; setAmb: (a: string) => void }) {
-  const [adding, setAdding] = useState(false);
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [err, setErr] = useState<string | null>(null);
+function DeletePreset({ id, onDone }: { id: string; onDone: () => void }) {
   const [pending, start] = useTransition();
-  const router = useRouter();
-
-  const add = () =>
-    start(async () => {
-      setErr(null);
-      if (!youtubeEmbed(url)) return setErr("Tempel tautan video atau playlist YouTube.");
-      const r = await addFocusVideo(title, url);
-      if (r && "error" in r && r.error) return setErr(r.error);
-      setUrl(""); setTitle(""); setAdding(false);
-      router.refresh();
-    });
-
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-semibold text-muted">Rak video YouTube</span>
-      {videos.map((v) => (
-        <div key={v.id} className="flex items-center gap-2">
-          <Choice on={amb === `yt:${v.id}`} onClick={() => setAmb(`yt:${v.id}`)}>
-            <span className="truncate">▶ {v.title}</span>
-          </Choice>
-          <button
-            type="button"
-            aria-label={`Hapus ${v.title}`}
-            onClick={() => start(async () => { await deleteFocusVideo(v.id); if (amb === `yt:${v.id}`) setAmb("none"); router.refresh(); })}
-            className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted"
-          >
-            <Trash2 size={16} aria-hidden />
-          </button>
-        </div>
-      ))}
-      {adding ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
-          <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" inputMode="url" autoFocus />
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nama, mis. Study with me 2 jam" maxLength={80} />
-          {err && <p className="text-xs text-neg">{err}</p>}
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-primary text-sm" onClick={add} disabled={pending || !url}>Simpan ke rak</button>
-            <button type="button" className="btn text-sm" onClick={() => setAdding(false)}>Batal</button>
-          </div>
-          <p className="text-[11px] text-muted">Yang disimpan hanya tautannya; video diputar lewat pemutar resmi YouTube.</p>
-        </div>
-      ) : (
-        <button type="button" onClick={() => setAdding(true)} className="flex min-h-10 items-center gap-2 self-start rounded-lg px-2 text-sm font-semibold text-accent">
-          <Plus size={16} aria-hidden />Tambah video
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => start(async () => { await deleteFocusPreset(id); onDone(); })}
+      className="btn text-sm text-neg"
+      aria-label="Hapus preferensi"
+    >
+      <Trash2 size={16} aria-hidden />Hapus
+    </button>
   );
 }
 
@@ -216,12 +292,22 @@ function FocusRun() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6">
+      {s.video && (
+        <div className="flex w-full flex-col gap-1.5">
+          <div id={VIDEO_SLOT_ID} className="aspect-video w-full rounded-2xl bg-black/80" />
+          <div className="flex items-center justify-between gap-3 text-xs text-muted">
+            <span className="truncate">▶ {s.video.title} · kalau belum berputar, ketuk ▶ di video</span>
+            <button type="button" onClick={f.stopVideo} className="shrink-0 font-semibold">Hentikan video</button>
+          </div>
+        </div>
+      )}
+
       <div className="flex w-full items-center justify-between text-sm">
         <span className="font-semibold text-muted">Putaran {s.cycle}/{s.plan.cycles}</span>
         <span className="text-muted">Fokus terkumpul {Math.floor(f.focusedMs / 60_000)} mnt</span>
       </div>
 
-      <div className="relative flex size-[260px] items-center justify-center">
+      <div className={`relative flex items-center justify-center ${s.video ? "size-[200px]" : "size-[260px]"}`}>
         <svg viewBox="0 0 260 260" className="absolute inset-0 -rotate-90" aria-hidden>
           <circle cx="130" cy="130" r={R} fill="none" stroke="var(--line-soft)" strokeWidth="12" />
           <circle
@@ -233,7 +319,7 @@ function FocusRun() {
         </svg>
         <div className="flex flex-col items-center gap-1" role="timer" aria-live="off">
           <span className={`text-sm font-bold tracking-wide uppercase ${isBreak ? "text-[#C46A0B]" : "text-accent"}`}>{PHASE_LABEL[s.phase]}</span>
-          <span className="text-6xl font-bold tabular-nums">{fmtClock(f.remaining)}</span>
+          <span className={`font-bold tabular-nums ${s.video ? "text-5xl" : "text-6xl"}`}>{fmtClock(f.remaining)}</span>
           {s.waiting && <span className="text-xs text-muted">Siap saat kamu siap</span>}
           {paused && !s.waiting && <span className="text-xs text-muted">Dijeda</span>}
         </div>
@@ -263,15 +349,7 @@ function FocusRun() {
         </button>
       </div>
 
-      {s.video ? (
-        <div className="flex w-full flex-col gap-2">
-          <div id={VIDEO_SLOT_ID} className="aspect-video w-full rounded-2xl bg-surface-2" />
-          <div className="flex items-center justify-between text-xs text-muted">
-            <span className="truncate">▶ {s.video.title}</span>
-            <button type="button" onClick={f.stopVideo} className="font-semibold">Hentikan video</button>
-          </div>
-        </div>
-      ) : s.soundTitle ? (
+      {s.video ? null : s.soundTitle ? (
         <p className="text-sm text-muted">Suasana: {s.soundTitle} · atur lewat tombol musik di pojok</p>
       ) : null}
 
