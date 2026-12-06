@@ -86,6 +86,9 @@ export function MusicButton() {
               );
             })}
           </div>
+          <Link href="/fokus" onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-2 border-t border-line-soft px-4 text-sm font-semibold text-accent">
+            ⏱ Mulai sesi fokus
+          </Link>
           <label className="flex items-center gap-3 border-t border-line-soft px-4 py-3 text-muted">
             <Volume2 size={16} aria-hidden />
             <span className="sr-only">Volume</span>

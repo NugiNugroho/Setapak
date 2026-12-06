@@ -1,4 +1,5 @@
 import type { Chrono } from "./chrono";
+import type { FocusPlan, FocusVideo } from "./focus";
 export type FontKey = "jakarta" | "serif" | "rounded" | "grotesk";
 export type ModuleKey = "task" | "keuangan" | "life" | "tracks" | "review";
 
@@ -13,6 +14,10 @@ export type Prefs = {
   reminders?: { enabled?: boolean; morning?: string; evening?: string };
   /** Kronotipe, jam bangun/tidur alami, dan jam kerja tetap. */
   chrono?: Chrono;
+  /** Rak video YouTube untuk Sesi Fokus (hanya tautan). */
+  focusVideos?: FocusVideo[];
+  /** Pengaturan sesi fokus terakhir. */
+  focusPlan?: FocusPlan;
 };
 
 export const FONTS: Record<FontKey, { label: string; family: string; css: string | null }> = {

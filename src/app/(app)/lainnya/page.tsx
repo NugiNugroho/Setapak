@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Sparkles, Activity, CalendarDays, Settings, Images, Gift, Info } from "lucide-react";
+import { Sparkles, Activity, CalendarDays, Settings, Images, Gift, Info, Timer } from "lucide-react";
 import { requireProfile } from "@/lib/profile";
 import { label } from "@/lib/prefs";
 
@@ -10,6 +10,7 @@ export default async function Lainnya() {
   const p = profile.prefs;
   const year = new Date().getFullYear();
   const ITEMS = [
+    { href: "/fokus", label: "Sesi Fokus", desc: "Pomodoro + video/suara, tercatat otomatis", icon: Timer },
     { href: "/manifestasi", label: label(p, "life"), desc: "Identitas, habit, visi", icon: Sparkles },
     { href: "/tracks", label: label(p, "tracks"), desc: "Progress hal yang ditekuni", icon: Activity },
     { href: "/review", label: label(p, "review"), desc: "Refleksi mingguan", icon: CalendarDays },

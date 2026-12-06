@@ -21,7 +21,8 @@ import { loadTracks, summarizeTrack } from "@/lib/tracks-data";
 import { formatMetric } from "@/lib/tracks";
 import { greetingFor, partOfDay } from "@/lib/prefs";
 import { addDays, weekday } from "@/lib/dates";
-import { ritualAt, nowMinutes } from "@/lib/chrono";
+import { ritualAt, nowMinutes, zoneAt, ZONES } from "@/lib/chrono";
+import { FocusCta } from "@/components/focus/FocusCta";
 import { RitualCard } from "@/components/ritual/RitualCard";
 import { TaskExamples } from "@/components/task/TaskExamples";
 import { Tip } from "@/components/Tip";
@@ -160,6 +161,13 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
       )}
 
       <AchievementToast keys={newBadges} />
+
+      {!atur && (() => {
+        const z = chrono ? zoneAt(chrono, nowMinutes(tz)) : null;
+        if (z === "tidur") return null;
+        const firstOpen = tasks.find((t) => t.is_top && !t.completed_at) ?? tasks.find((t) => !t.completed_at);
+        return <FocusCta zone={z ? { key: z, label: ZONES[z].label } : null} topTaskId={firstOpen?.id ?? null} />;
+      })()}
 
       {!atur && ageDays >= 6 && ageDays < 21 && (
         <Tip id="first-week-review">
