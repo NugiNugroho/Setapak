@@ -11,6 +11,7 @@ import { PageHeader, Card, Bar, Empty } from "@/components/ui";
 import { FinanceNav } from "@/components/finance/FinanceNav";
 import { EmptyState } from "@/components/EmptyState";
 import { Tip } from "@/components/Tip";
+import { dailyRecap } from "@/lib/daily-budget";
 
 export const metadata = { title: "Keuangan" };
 
@@ -80,6 +81,9 @@ export default async function KeuanganPage({ searchParams }: { searchParams: Pro
   }
   const prevSnap = (snapRes.data ?? []).find((s) => s.month < start);
 
+  const db = profile.prefs.dailyBudget;
+  const dr = db && m === thisMonth ? dailyRecap(db, monthTx, start, next, today) : null;
+
   const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : 0);
 
   return (
@@ -112,6 +116,27 @@ export default async function KeuanganPage({ searchParams }: { searchParams: Pro
         <Kpi label="Selisih" value={<Money amount={sum.net} sensitive={priv.transactions} sign />} note={sum.set_aside ? <>Disisihkan ke tabungan/cicilan: <Money amount={sum.set_aside} sensitive={priv.transactions} /></> : "Pemasukan − pengeluaran"} />
         <Kpi label="Savings rate" value={`${sum.income ? sum.savingsRate : 0}%`} note={<Bar pct={sum.savingsRate} />} />
       </div>
+
+      {dr?.today ? (
+        <Link href="/keuangan/harian" className="card flex items-center gap-4 px-5 py-4">
+          <span className="text-2xl" aria-hidden>{dr.today.diff >= 0 ? "🌱" : "🔥"}</span>
+          <span className="flex flex-1 flex-col">
+            <span className="text-xs text-muted">Budget harian · hari ini</span>
+            <span className="font-semibold">
+              {dr.today.diff >= 0 ? <>Sisa <Money amount={dr.today.diff} sensitive={priv.transactions} /></> : <span className="text-neg">Lebih <Money amount={-dr.today.diff} sensitive={priv.transactions} /></span>}
+            </span>
+          </span>
+          <span className="flex flex-col items-end text-xs text-muted">
+            Net bulan ini
+            <span className={`text-sm font-semibold ${dr.netAll >= 0 ? "text-pos" : "text-neg"}`}><Money amount={dr.netAll} sensitive={priv.transactions} sign /></span>
+          </span>
+        </Link>
+      ) : !db && m === thisMonth ? (
+        <Link href="/keuangan/harian" className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-5 text-sm">
+          <span className="text-ink-2">Coba <b>budget harian</b>: lihat berapa yang bisa ditabung tiap hari.</span>
+          <span className="shrink-0 font-semibold text-accent">Atur ›</span>
+        </Link>
+      ) : null}
 
       <div className="flex flex-wrap gap-5">
         <Card title="Arus kas · 6 bulan" className="min-w-0 grow-[2] basis-[460px]"

@@ -8,6 +8,7 @@ export function FinanceNav({ current, m }: { current: string; m?: string }) {
       items={[
         { key: "ringkasan", label: "Ringkasan", href: `/keuangan${q}` },
         { key: "transaksi", label: "Transaksi", href: `/keuangan/transaksi${q}` },
+        { key: "harian", label: "Budget harian", href: `/keuangan/harian${q}` },
         { key: "kekayaan", label: "Tabungan, Aset & Hutang", href: "/keuangan/kekayaan" },
         { key: "atur", label: "Dompet, Kategori & Budget", href: `/keuangan/atur${q}` },
       ]}

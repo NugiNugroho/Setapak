@@ -1,5 +1,6 @@
 import type { Chrono } from "./chrono";
 import type { FocusPlan, FocusPreset, FocusVideo } from "./focus";
+import type { DailyBudget } from "./daily-budget";
 export type FontKey = "jakarta" | "serif" | "rounded" | "grotesk";
 export type ModuleKey = "task" | "keuangan" | "life" | "tracks" | "review";
 
@@ -20,6 +21,8 @@ export type Prefs = {
   focusPlan?: FocusPlan;
   /** Preferensi sesi fokus tersimpan. */
   focusPresets?: FocusPreset[];
+  /** Budget pengeluaran harian. */
+  dailyBudget?: DailyBudget;
 };
 
 export const FONTS: Record<FontKey, { label: string; family: string; css: string | null }> = {
