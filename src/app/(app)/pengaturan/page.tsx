@@ -4,6 +4,8 @@ import { requireProfile } from "@/lib/profile";
 import { loadPrivacy } from "@/lib/finance";
 import { ReplayWelcome } from "@/components/ReplayWelcome";
 import { ReminderSettings } from "@/components/settings/ReminderSettings";
+import { EnergyBar } from "@/components/chrono/EnergyBar";
+import { TYPES, fmt, toMin, defaultReminders } from "@/lib/chrono";
 import {
   saveProfile, savePrivacy, addAffirmation, toggleAffirmation, deleteAffirmation, addIdentity, deleteIdentity,
 } from "./actions";
@@ -123,8 +125,31 @@ export default async function Pengaturan() {
         </form>
       </Section>
 
+      <Section title="Ritme & jam kerja" id="ritme">
+        {profile.prefs.chrono ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm">
+                <b>{TYPES[profile.prefs.chrono.type].emoji} Tipe {TYPES[profile.prefs.chrono.type].name}</b>
+                <span className="text-muted">
+                  {" · "}bangun {fmt(toMin(profile.prefs.chrono.wake))}, tidur {fmt(toMin(profile.prefs.chrono.sleep))}
+                  {profile.prefs.chrono.work?.enabled ? ` · kerja ${profile.prefs.chrono.work.start.replace(":", ".")}–${profile.prefs.chrono.work.end.replace(":", ".")}` : ""}
+                </span>
+              </span>
+              <Link href="/pengaturan/ritme" className="btn shrink-0 text-sm">Ubah</Link>
+            </div>
+            <EnergyBar chrono={profile.prefs.chrono} showLegend={false} />
+          </>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted">Kenali kronotipemu agar ritual, pengingat, dan saran jam mengikuti ritme energimu.</span>
+            <Link href="/pengaturan/ritme" className="btn btn-primary shrink-0 text-sm">Ikuti tes</Link>
+          </div>
+        )}
+      </Section>
+
       <Section title="Pengingat harian" id="pengingat">
-        <ReminderSettings initial={profile.prefs.reminders} />
+        <ReminderSettings initial={profile.prefs.reminders ?? (profile.prefs.chrono ? { enabled: false, ...defaultReminders(profile.prefs.chrono) } : undefined)} />
         {!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && (
           <p className="text-xs text-muted">Notifikasi belum disiapkan di server. <Link href="/pengaturan/kunci-notifikasi" className="font-semibold text-accent">Buat kunci notifikasi</Link></p>
         )}

@@ -3,12 +3,13 @@ import { X } from "lucide-react";
 import { requireProfile } from "@/lib/profile";
 import { loadHabitFormOptions } from "@/lib/life-form";
 import { HabitForm } from "@/components/life/HabitForm";
+import { habitSuggestions } from "@/lib/chrono";
 
 export const metadata = { title: "Habit baru" };
 
 export default async function NewHabit({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
-  const { supabase } = await requireProfile();
+  const { supabase, profile } = await requireProfile();
   const opts = await loadHabitFormOptions(supabase);
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-4">
@@ -17,7 +18,7 @@ export default async function NewHabit({ searchParams }: { searchParams: Promise
         <Link href="/manifestasi" aria-label="Tutup" className="btn size-10 px-0"><X size={18} aria-hidden /></Link>
       </header>
       {error && <p className="text-sm text-neg" role="alert">Pilih atau tulis identitas untuk habit ini.</p>}
-      <HabitForm habit={null} {...opts} />
+      <HabitForm habit={null} {...opts} suggestions={profile.prefs.chrono ? habitSuggestions(profile.prefs.chrono) : null} />
     </div>
   );
 }

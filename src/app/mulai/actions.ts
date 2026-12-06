@@ -2,12 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { getUser } from "@/lib/supabase/server";
+import { cleanChrono } from "@/lib/chrono-actions";
+import type { Chrono } from "@/lib/chrono";
+import type { Prefs } from "@/lib/prefs";
 
 export type OnboardingData = {
   name: string;
   focus: { task: boolean; keuangan: boolean; life: boolean; tracks: boolean };
   identity: string;
   habit: { name: string; twoMin: string; time: string };
+  chrono?: Chrono | null;
 };
 
 const clean = (s: unknown, max = 160) => (typeof s === "string" ? s.trim().slice(0, max) : "");
@@ -22,9 +26,15 @@ export async function finishOnboarding(d: OnboardingData) {
   const modules = Object.values(focus).some(Boolean) ? focus : { task: true, keuangan: false, life: false, tracks: false };
 
   const name = clean(d.name, 40);
+  const chrono = await cleanChrono(d.chrono);
+  let prefsPatch: { prefs?: Prefs } = {};
+  if (chrono) {
+    const { data: p } = await supabase.from("profiles").select("prefs").eq("id", user.id).single();
+    prefsPatch = { prefs: { ...((p?.prefs ?? {}) as Prefs), chrono } };
+  }
   const { error } = await supabase
     .from("profiles")
-    .update({ ...(name ? { display_name: name } : {}), enabled_modules: modules, onboarded_at: new Date().toISOString() })
+    .update({ ...(name ? { display_name: name } : {}), ...prefsPatch, enabled_modules: modules, onboarded_at: new Date().toISOString() })
     .eq("id", user.id);
   if (error) return { error: error.message };
 

@@ -1,3 +1,4 @@
+import type { Chrono } from "./chrono";
 export type FontKey = "jakarta" | "serif" | "rounded" | "grotesk";
 export type ModuleKey = "task" | "keuangan" | "life" | "tracks" | "review";
 
@@ -10,6 +11,8 @@ export type Prefs = {
   coverShow?: boolean;
   /** Pengingat harian (notifikasi push). Jam dalam format HH:MM waktu lokal. */
   reminders?: { enabled?: boolean; morning?: string; evening?: string };
+  /** Kronotipe, jam bangun/tidur alami, dan jam kerja tetap. */
+  chrono?: Chrono;
 };
 
 export const FONTS: Record<FontKey, { label: string; family: string; css: string | null }> = {

@@ -20,7 +20,8 @@ import { loadHabits } from "@/lib/life-data";
 import { loadTracks, summarizeTrack } from "@/lib/tracks-data";
 import { formatMetric } from "@/lib/tracks";
 import { greetingFor, partOfDay } from "@/lib/prefs";
-import { addDays } from "@/lib/dates";
+import { addDays, weekday } from "@/lib/dates";
+import { ritualAt, nowMinutes } from "@/lib/chrono";
 import { RitualCard } from "@/components/ritual/RitualCard";
 import { TaskExamples } from "@/components/task/TaskExamples";
 import { Tip } from "@/components/Tip";
@@ -72,8 +73,10 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
   const want = new Set(blocks.filter((b) => b.visible).map((b) => b.type));
   const { start: mStart, next: mNext } = monthRange(today.slice(0, 7));
   const showCover = !atur && profile.prefs.coverShow !== false;
-  // Ritual pagi (04–11) / malam (19–04); bisa dipaksa lewat ?ritual= dari notifikasi.
-  const part = partOfDay(tz);
+  // Ritual pagi/malam mengikuti jam bangun & tidur dari kronotipe
+  // (tanpa kronotipe: pagi 04–11, malam 19–04); bisa dipaksa lewat ?ritual= dari notifikasi.
+  const chrono = profile.prefs.chrono;
+  const part = chrono ? ritualAt(chrono, weekday(today), nowMinutes(tz)) : partOfDay(tz);
   const ritualKind: "pagi" | "malam" | null = atur
     ? null
     : ritual === "pagi" || ritual === "malam"

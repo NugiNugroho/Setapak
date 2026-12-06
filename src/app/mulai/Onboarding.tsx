@@ -7,8 +7,13 @@ import { finishOnboarding, firstWin, skipOnboarding, type OnboardingData } from 
 import { saveReminders } from "@/lib/push-actions";
 import { enablePush, pushSupported, needsInstallOnIOS } from "@/lib/push-client";
 import { playSound } from "@/lib/sounds";
+import { scoreQuiz, defaultReminders, DEFAULT_WORK, QUIZ, type WorkHours } from "@/lib/chrono";
+import { ChronoQuiz } from "@/components/chrono/ChronoQuiz";
+import { ChronoResult } from "@/components/chrono/ChronoResult";
+import { EnergyBar } from "@/components/chrono/EnergyBar";
+import { WorkHoursField } from "@/components/chrono/WorkHoursField";
 
-type Step = "nama" | "fokus" | "identitas" | "habit" | "menang" | "pengingat";
+type Step = "nama" | "ritme" | "kerja" | "fokus" | "identitas" | "habit" | "menang" | "pengingat";
 
 const FOCUS = [
   { key: "task", label: "Tugas harian", desc: "Biar tidak ada yang terlupa", Icon: SquareCheck },
@@ -38,11 +43,21 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
   const [win, setWin] = useState("");
   const [winState, setWinState] = useState<"idle" | "added" | "done">("idle");
   const [remind, setRemind] = useState({ enabled: true, morning: "07:00", evening: "20:30" });
+  const [remindTouched, setRemindTouched] = useState(false);
+  const [answers, setAnswers] = useState<number[]>(() => QUIZ.map(() => -1));
+  const [work, setWork] = useState<WorkHours>(DEFAULT_WORK);
+  const quiz = scoreQuiz(answers);
+  const chrono = quiz ? { ...quiz, work } : null;
 
-  const steps: Step[] = ["nama", "fokus", ...(focus.life ? (["identitas", "habit"] as Step[]) : []), "menang", "pengingat"];
+  const steps: Step[] = ["nama", "ritme", ...(chrono ? (["kerja"] as Step[]) : []), "fokus", ...(focus.life ? (["identitas", "habit"] as Step[]) : []), "menang", "pengingat"];
   const [i, setI] = useState(0);
   const step = steps[Math.min(i, steps.length - 1)];
-  const next = () => { setError(null); setI((n) => Math.min(n + 1, steps.length - 1)); };
+  const next = () => {
+    setError(null);
+    // Jam pengingat bawaan mengikuti kronotipe & jam kerja (selama belum diubah manual).
+    if (chrono && !remindTouched) setRemind((r) => ({ ...r, ...defaultReminders(chrono) }));
+    setI((n) => Math.min(n + 1, steps.length - 1));
+  };
   const back = () => { setError(null); setI((n) => Math.max(n - 1, 0)); };
 
   function completeWin() {
@@ -67,7 +82,7 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
         }
       }
       await saveReminders(remind);
-      const r = await finishOnboarding({ name, focus, identity, habit });
+      const r = await finishOnboarding({ name, focus, identity, habit, chrono });
       if (r?.error) return setError(r.error);
       playSound("streak", 0.6);
       router.replace("/");
@@ -95,6 +110,25 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
         {step === "nama" && (
           <Section title="Halo! Mau dipanggil apa?" desc="Nama ini dipakai untuk menyapamu setiap hari.">
             <input className="field text-lg" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Nama panggilan" autoFocus />
+          </Section>
+        )}
+
+        {step === "ritme" && (
+          <Section title="Kenali ritme energimu" desc="5 pertanyaan singkat untuk menentukan kronotipe. Dari sini Setapak menyarankan jam terbaik untuk fokus, kebiasaan, dan ritual.">
+            <ChronoQuiz answers={answers} onChange={setAnswers} />
+            {chrono && <ChronoResult chrono={chrono} />}
+          </Section>
+        )}
+
+        {step === "kerja" && (
+          <Section title="Ada jam kerja tetap?" desc="Saran jadwal akan menyesuaikan diri di luar jam kantor atau kuliahmu. Bisa diubah kapan saja di Pengaturan.">
+            <WorkHoursField value={work} onChange={setWork} />
+            {chrono && (
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold tracking-wide text-muted uppercase">Kurva energimu</span>
+                <EnergyBar chrono={chrono} />
+              </div>
+            )}
           </Section>
         )}
 
@@ -183,7 +217,7 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
         )}
 
         {step === "pengingat" && (
-          <Section title="Mau diingatkan setiap hari?" desc="Dua sapaan singkat: pagi untuk memilih prioritas, malam untuk menutup hari. Bisa diubah kapan saja.">
+          <Section title="Mau diingatkan setiap hari?" desc={`Dua sapaan singkat: pagi untuk memilih prioritas, malam untuk menutup hari.${chrono ? " Jamnya sudah disesuaikan dengan ritme & jam kerjamu." : ""} Bisa diubah kapan saja.`}>
             <button
               type="button"
               aria-pressed={remind.enabled}
@@ -196,10 +230,10 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
             {remind.enabled && (
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1 text-xs font-semibold text-muted">Pagi
-                  <input type="time" className="field" value={remind.morning} onChange={(e) => setRemind({ ...remind, morning: e.target.value })} />
+                  <input type="time" className="field" value={remind.morning} onChange={(e) => { setRemindTouched(true); setRemind({ ...remind, morning: e.target.value }); }} />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-muted">Malam
-                  <input type="time" className="field" value={remind.evening} onChange={(e) => setRemind({ ...remind, evening: e.target.value })} />
+                  <input type="time" className="field" value={remind.evening} onChange={(e) => { setRemindTouched(true); setRemind({ ...remind, evening: e.target.value }); }} />
                 </label>
               </div>
             )}
@@ -223,7 +257,7 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
               disabled={(step === "menang" && winState === "added") || (step === "fokus" && !Object.values(focus).some(Boolean))}
               className="btn btn-primary"
             >
-              {step === "menang" && winState === "idle" ? "Nanti saja" : "Lanjut"}<ArrowRight size={16} aria-hidden />
+              {(step === "menang" && winState === "idle") || (step === "ritme" && !chrono) ? "Nanti saja" : "Lanjut"}<ArrowRight size={16} aria-hidden />
             </button>
           )}
         </div>

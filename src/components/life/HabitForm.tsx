@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { saveHabit } from "@/app/(app)/manifestasi/actions";
 import { intention, type Habit } from "@/lib/habits";
+import { ZONES, type Suggestion } from "@/lib/chrono";
+import Link from "next/link";
 
 type Opt = { id: string; label: string };
 const DAYS = [
@@ -15,12 +17,15 @@ export function HabitForm({
   stacks,
   tracks,
   areas,
+  suggestions,
 }: {
   habit: Habit | null;
   identities: Opt[];
   stacks: { id: string; name: string; anchor: string | null }[];
   tracks: Opt[];
   areas: Opt[];
+  /** Saran jam dari kronotipe (null bila belum ikut tes). */
+  suggestions?: Suggestion[] | null;
 }) {
   const [kind, setKind] = useState<"build" | "break">(habit?.kind ?? "build");
   const [name, setName] = useState(habit?.name ?? "");
@@ -90,6 +95,27 @@ export function HabitForm({
               <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Jam (opsional)</span><input type="time" name="cue_time" value={cueTime} onChange={(e) => setCueTime(e.target.value)} className="field" /></label>
               <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Di mana</span><input name="cue_location" value={cueLoc} onChange={(e) => setCueLoc(e.target.value)} placeholder="meja kerja" className="field" /></label>
             </div>
+            {suggestions ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs text-muted">Saran jam sesuai ritmemu (di luar jam kerja):</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {suggestions.map((s) => (
+                    <button
+                      key={s.time}
+                      type="button"
+                      aria-pressed={cueTime === s.time}
+                      onClick={() => setCueTime(s.time)}
+                      className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs ${cueTime === s.time ? "border-accent bg-accent-soft font-semibold text-accent" : "border-line text-ink-2"}`}
+                    >
+                      <span className="size-2.5 rounded-full" style={{ background: ZONES[s.zone].color }} aria-hidden />
+                      {s.time.replace(":", ".")} · {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted"><Link href="/pengaturan/ritme" className="font-semibold text-accent">Ikuti tes kronotipe</Link> untuk mendapat saran jam yang pas dengan ritme energimu.</p>
+            )}
           </>
         )}
         <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">{build ? "Atur lingkungan" : "Cara menyingkirkan pemicu"}</span>
