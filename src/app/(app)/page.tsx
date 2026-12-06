@@ -210,7 +210,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
               const list = tasks.filter((t) => !t.is_top && (cfg.showDone !== false || !t.completed_at));
               el = (
                 <BlockCard title={title} aside={`${open} tersisa`}>
-                  <QuickAdd today={today} defaultToday />
+                  <QuickAdd today={today} showDest view="hari-ini" />
                   {list.length ? (
                     <div>{list.map((t) => <TaskItem key={t.id} task={t} today={today} />)}</div>
                   ) : (

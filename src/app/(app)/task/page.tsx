@@ -87,11 +87,11 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
       </nav>
 
       {v !== "selesai" && (
-        <QuickAdd today={today} autoFocus={!!baru} defaultToday={v === "hari-ini"} />
+        <QuickAdd today={today} autoFocus={!!baru} showDest view={v as "hari-ini" | "inbox" | "mendatang" | "someday"} />
       )}
       {v !== "selesai" && (
-        <Tip id="task-parser">
-          Tulis seperti bicara: <b>Revisi essay besok 10.00 #lpdp !1</b>. Tanggal, jam, label, dan prioritas terisi otomatis.
+        <Tip id="task-tujuan">
+          Pilih tujuan task lewat tombol di bawah kolom (bawaannya <b>Hari ini</b>), atau tulis seperti bicara: <b>Revisi essay besok 10.00 #lpdp !1</b>. Tab di atas hanya untuk melihat.
         </Tip>
       )}
 

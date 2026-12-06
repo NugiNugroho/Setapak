@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getUser } from "@/lib/supabase/server";
 import { parseTaskInput } from "@/lib/parse-task";
 import { nextDue, type Recurrence } from "@/lib/recurrence";
-import { todayISO } from "@/lib/dates";
+import { todayISO, addDays } from "@/lib/dates";
 
 function refresh() {
   revalidatePath("/", "layout");
@@ -21,22 +21,45 @@ const isISODate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-
 
 // ---------------------------------------------------------------- Task
 
+/** Tujuan task baru yang dipilih lewat chip di bawah kolom input. */
+export type TaskDest = { kind: "today" | "tomorrow" | "date" | "someday" | "inbox"; date?: string };
+
 export async function quickAddTask(
   input: string,
-  opts: { top?: boolean; defaultToday?: boolean; today?: string } = {},
+  opts: { top?: boolean; defaultToday?: boolean; today?: string; dest?: TaskDest; override?: boolean } = {},
 ) {
   const text = input.trim();
   if (!text) return { error: "Task kosong" };
   const supabase = await ctx();
   const today = isISODate(opts.today) ? opts.today : todayISO();
   const p = parseTaskInput(text, today);
+
+  // Urutan: tanggal yang diketik menang, kecuali chip dipilih setelahnya (override).
+  // Tanpa keduanya: chip tujuan, lalu perilaku lama (defaultToday).
+  let due_date: string | null = p.someday ? null : p.due_date;
+  let someday = p.someday;
+  const typed = p.someday || !!p.due_date;
+  const d = opts.dest;
+  if (d && (opts.override || !typed)) {
+    someday = d.kind === "someday";
+    due_date =
+      d.kind === "today" ? today
+      : d.kind === "tomorrow" ? addDays(today, 1)
+      : d.kind === "date" && isISODate(d.date) ? d.date
+      : null;
+    // Task berulang tetap butuh tanggal mulai.
+    if (p.recurrence && !due_date && !someday) due_date = p.due_date;
+  } else if (!typed && opts.defaultToday) {
+    due_date = today;
+  }
+
   const { error } = await supabase.from("tasks").insert({
     title: p.title,
-    due_date: p.someday ? null : p.due_date ?? (opts.defaultToday ? today : null),
+    due_date,
     due_time: p.due_time,
     labels: p.labels,
     priority: p.priority,
-    someday: p.someday,
+    someday,
     recurrence_rule: p.recurrence,
     is_top: opts.top ?? false,
   });
