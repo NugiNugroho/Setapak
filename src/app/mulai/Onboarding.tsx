@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Bell, Check, SquareCheck, Wallet, Sprout, Activity } from "lucide-react";
 import { finishOnboarding, firstWin, skipOnboarding, type OnboardingData } from "./actions";
 import { saveReminders } from "@/lib/push-actions";
@@ -32,8 +31,7 @@ const HABIT_IDEAS = [
 const WIN_IDEAS = ["Minum segelas air", "Rapikan meja", "Tarik napas dalam 1 menit", "Balas satu pesan penting"];
 
 export function Onboarding({ initialName, today }: { initialName: string; today: string }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const [name, setName] = useState(initialName);
@@ -70,24 +68,29 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
     });
   }
 
-  function finish() {
-    start(async () => {
-      setError(null);
-      if (remind.enabled) {
-        const err = await enablePush();
-        if (err) {
-          setError(err);
-          setRemind((r) => ({ ...r, enabled: false }));
-          return;
-        }
-      }
-      await saveReminders(remind);
+  const [finishing, setFinishing] = useState(false);
+  async function finish() {
+    if (finishing) return;
+    setFinishing(true);
+    setError(null);
+    try {
+      // 1) Simpan panduan awal dulu: ini yang menentukan bisa masuk aplikasi.
       const r = await finishOnboarding({ name, focus, identity, habit, chrono });
-      if (r?.error) return setError(r.error);
+      if (r?.error) {
+        setError(r.error);
+        setFinishing(false);
+        return;
+      }
+      // 2) Notifikasi bersifat opsional: kegagalan/izin yang tidak dijawab tidak menghalangi.
+      let pushOk = false;
+      if (remind.enabled) pushOk = !(await enablePush());
+      await saveReminders({ ...remind, enabled: remind.enabled && pushOk }).catch(() => {});
       playSound("streak", 0.6);
-      router.replace("/");
-      router.refresh();
-    });
+    } catch {
+      // Tetap lanjut: panduan awal sudah tersimpan atau bisa diulang dari Pengaturan.
+    }
+    // Navigasi penuh supaya tidak tertahan cache halaman sebelum onboarding selesai.
+    window.location.assign("/");
   }
 
   const [canPush, setCanPush] = useState(true);
@@ -102,7 +105,7 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
               <span key={s} className={`h-1.5 rounded-full transition-all ${n <= i ? "w-6 bg-accent" : "w-3 bg-line"}`} />
             ))}
           </div>
-          <button type="button" onClick={() => start(async () => { await skipOnboarding(); router.replace("/"); })} className="text-xs font-semibold text-muted">
+          <button type="button" onClick={() => start(async () => { await skipOnboarding().catch(() => {}); window.location.assign("/"); })} className="text-xs font-semibold text-muted">
             Lewati
           </button>
         </div>
@@ -249,7 +252,7 @@ export function Onboarding({ initialName, today }: { initialName: string; today:
             <button type="button" onClick={back} className="btn"><ArrowLeft size={16} aria-hidden />Kembali</button>
           ) : <span />}
           {step === "pengingat" ? (
-            <button type="button" onClick={finish} disabled={pending} className="btn btn-primary">{pending ? "Menyiapkan…" : "Mulai melangkah"}</button>
+            <button type="button" onClick={finish} disabled={finishing} className="btn btn-primary">{finishing ? "Menyiapkan…" : "Mulai melangkah"}</button>
           ) : (
             <button
               type="button"
