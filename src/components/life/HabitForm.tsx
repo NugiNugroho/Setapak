@@ -148,7 +148,8 @@ export function HabitForm({
           <input name="reward" defaultValue={habit?.reward ?? ""} placeholder={build ? "Kopi kedua setelah selesai" : "Lapor ke teman kalau bolong"} className="field" /></label>
         {tracks.length > 0 && (
           <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Catat juga ke Track</span>
-            <select name="track_id" defaultValue={habit?.track_id ?? ""} className="field"><option value="">Tidak</option>{tracks.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+            <select name="track_id" defaultValue={habit?.track_id ?? ""} className="field"><option value="">Tidak</option>{tracks.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+            <span className="text-[11px] text-muted">Saat habit dicentang, sesi track tercatat otomatis dan kamu bisa langsung mengisi angkanya (mis. km, halaman, menit).</span></label>
         )}
         <label className="flex items-center justify-between gap-3 text-sm">Ingatkan “jangan bolong dua kali”
           <input type="checkbox" name="remind_missed" defaultChecked={habit?.remind_missed ?? true} className="size-5 accent-[var(--accent)]" /></label>

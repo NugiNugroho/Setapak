@@ -1,8 +1,9 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { Check } from "lucide-react";
-import { setHabitStatus } from "@/app/(app)/manifestasi/actions";
+import { setHabitStatus, type HabitTrackLink } from "@/app/(app)/manifestasi/actions";
+import { HabitTrackSheet } from "./HabitTrackSheet";
 import type { HabitStatus } from "@/lib/habits";
 import { useSound } from "@/components/PrefsProvider";
 
@@ -24,8 +25,11 @@ export function HabitToggle({
   const [, start] = useTransition();
   const sound = useSound();
   const [cur, setCur] = useOptimistic<HabitStatus | null>(status);
+  const [link, setLink] = useState<HabitTrackLink | null>(null);
   const label = cur === "done" ? "selesai" : cur === "minimal" ? "versi 2 menit" : "belum";
   return (
+    <>
+    {link && <HabitTrackSheet habitName={name.replace(/ \d{4}-\d{2}-\d{2}$/, "")} link={link} onClose={() => setLink(null)} />}
     <button
       type="button"
       aria-label={`${name}: ${label}. Ketuk untuk mengganti status`}
@@ -34,7 +38,8 @@ export function HabitToggle({
           const next = NEXT[cur ?? "none"];
           if (next === "done") sound("step");
           setCur(next);
-          await setHabitStatus(habitId, date, next);
+          const res = await setHabitStatus(habitId, date, next);
+          if (res?.link) setLink(res.link);
         })
       }
       className="flex size-11 shrink-0 items-center justify-center"
@@ -52,5 +57,6 @@ export function HabitToggle({
         {cur === "done" ? <Check size={15} strokeWidth={3} aria-hidden /> : cur === "minimal" ? "2m" : null}
       </span>
     </button>
+    </>
   );
 }

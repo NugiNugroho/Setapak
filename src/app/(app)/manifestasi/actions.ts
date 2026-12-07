@@ -89,13 +89,47 @@ export async function setHabitStatus(habitId: string, date: string, status: Habi
   }
 
   // Habit yang tertaut ke Track ikut mencatat sesi (satu per hari).
+  // Sesi yang sudah ada dipertahankan (angkanya tidak hilang saat status diganti done↔minimal).
   const { data: h } = await supabase.from("habits").select("track_id,name").eq("id", habitId).single();
+  let link: HabitTrackLink | null = null;
   if (h?.track_id) {
     const marker = `habit:${habitId}`;
-    await supabase.from("track_logs").delete().eq("track_id", h.track_id).eq("log_date", date).eq("note", marker);
-    if (status === "done" || status === "minimal")
-      await supabase.from("track_logs").insert({ track_id: h.track_id, log_date: date, note: marker, values: {} });
+    const kept = status === "done" || status === "minimal";
+    const { data: existing } = await supabase.from("track_logs").select("id").eq("track_id", h.track_id).eq("log_date", date).eq("note", marker);
+    if (!kept) {
+      if (existing?.length) await supabase.from("track_logs").delete().in("id", existing.map((e) => e.id));
+    } else if (!existing?.length) {
+      const [{ data: log }, { data: track }, { data: metrics }] = await Promise.all([
+        supabase.from("track_logs").insert({ track_id: h.track_id, log_date: date, note: marker, values: {} }).select("id").single(),
+        supabase.from("tracks").select("id,name,icon").eq("id", h.track_id).single(),
+        supabase.from("track_metrics").select("id,name,unit,metric_type").eq("track_id", h.track_id).order("is_primary", { ascending: false }).order("created_at"),
+      ]);
+      if (log && track) {
+        link = {
+          logId: log.id,
+          track: { id: track.id, name: `${track.icon ? track.icon + " " : ""}${track.name}` },
+          metrics: (metrics ?? []).filter((m) => m.metric_type !== "duration" && m.metric_type !== "check") as HabitTrackLink["metrics"],
+        };
+      }
+    }
   }
+  done();
+  return { link };
+}
+
+export type HabitTrackLink = {
+  logId: string;
+  track: { id: string; name: string };
+  metrics: { id: string; name: string; unit: string | null; metric_type: "number" | "scale" }[];
+};
+
+/** Isi angka (km, halaman, menit…) pada sesi track yang dibuat otomatis dari centang habit. */
+export async function fillHabitTrackLog(logId: string, values: Record<string, number>, durationMin: number | null) {
+  const supabase = await ctx();
+  const clean: Record<string, number> = {};
+  for (const [k, v] of Object.entries(values)) if (/^[0-9a-f-]{36}$/i.test(k) && Number.isFinite(v)) clean[k] = v;
+  const duration = durationMin != null && Number.isFinite(durationMin) && durationMin >= 0 ? Math.round(durationMin) : null;
+  await supabase.from("track_logs").update({ values: clean, duration_min: duration }).eq("id", logId).like("note", "habit:%");
   done();
 }
 
