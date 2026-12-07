@@ -40,7 +40,7 @@ export default async function LifePage() {
       <PageHeader
         eyebrow="Setiap tindakan adalah suara untuk orang yang ingin kamu jadi"
         title={label(profile.prefs, "life")}
-        actions={<Link href="/manifestasi/habit/baru" className="btn btn-primary"><Plus size={16} aria-hidden />Habit baru</Link>}
+        actions={<Link href="/manifestasi/langkah/baru" className="btn btn-primary"><Plus size={16} aria-hidden />Langkah baru</Link>}
       />
       <LifeNav current="ringkasan" />
 
@@ -61,14 +61,14 @@ export default async function LifePage() {
                     {days.map((d: number, idx: number) => <span key={idx} className="w-2.5 rounded-[3px]" style={{ height: `${Math.max(4, (d / max) * 36)}px`, background: i.color, opacity: idx === 6 ? 1 : 0.5 }} />)}
                   </div>
                 </div>
-                <span className="border-t border-line-soft pt-2 text-xs text-muted">{linked} habit tertaut</span>
+                <span className="border-t border-line-soft pt-2 text-xs text-muted">{linked} langkah tertaut</span>
               </section>
             );
           })}
         </div>
       ) : (
         <Card title="Mulai dari identitas">
-          <p className="text-sm text-ink-2">Atomic Habits: perubahan yang bertahan dimulai dari <b>siapa yang ingin kamu jadi</b>, bukan dari target. Tulis satu identitas, lalu buat habit kecil sebagai buktinya.</p>
+          <p className="text-sm text-ink-2">Atomic Habits: perubahan yang bertahan dimulai dari <b>siapa yang ingin kamu jadi</b>, bukan dari target. Tulis satu identitas, lalu buat langkah kecil sebagai buktinya.</p>
         </Card>
       )}
 
@@ -82,7 +82,7 @@ export default async function LifePage() {
       </details>
 
       <div className="flex flex-wrap gap-5">
-        <Card title="Habit hari ini" aside={todayHabits.length ? `${keptToday} dari ${todayHabits.length} · ${formatLongDate(today).split(",")[0]}` : undefined} className="min-w-0 grow-[1.6] basis-[440px]">
+        <Card title="Langkah hari ini" aside={todayHabits.length ? `${keptToday} dari ${todayHabits.length} · ${formatLongDate(today).split(",")[0]}` : undefined} className="min-w-0 grow-[1.6] basis-[440px]">
           {groups.length ? groups.map((g) => (
             <div key={g.id} className="flex flex-col">
               <div className="flex items-baseline justify-between gap-2 pt-1">
@@ -106,9 +106,9 @@ export default async function LifePage() {
           )) : habits.length ? <Empty>Tidak ada habit terjadwal hari ini.</Empty> : (
             <EmptyState
               icon={<Sprout size={24} aria-hidden />}
-              title="Belum ada habit"
+              title="Belum ada langkah"
               desc="Pilih satu kebiasaan dan buat versi 2 menitnya. Kecil sekali sampai terasa mustahil gagal."
-              action={{ href: "/manifestasi/habit/baru", label: "Buat habit pertama" }}
+              action={{ href: "/manifestasi/langkah/baru", label: "Buat langkah pertama" }}
             />
           )}
           {todayHabits.length > 0 && <p className="text-xs text-muted">Ketuk kotak: belum → selesai → versi 2 menit → belum.</p>}
@@ -148,7 +148,7 @@ export default async function LifePage() {
       </div>
 
       {habits.length > 0 && (
-        <Card title="Konsistensi · 30 hari" aside={<Link href="/manifestasi/habit/baru" className="font-semibold text-accent">+ Habit</Link>}>
+        <Card title="Konsistensi · 30 hari" aside={<Link href="/manifestasi/langkah" className="font-semibold text-accent">Semua langkah</Link>}>
           {habits.map((h) => (
             <Link key={h.id} href={`/manifestasi/habit/${h.id}`} className="flex flex-wrap items-center gap-3 border-t border-line-soft py-2.5 first:border-t-0">
               <span className="flex min-w-[180px] flex-1 flex-col">

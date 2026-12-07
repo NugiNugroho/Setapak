@@ -17,13 +17,18 @@ export function HabitForm({
   stacks,
   tracks,
   areas,
+  goals = [],
   suggestions,
+  ukur = false,
 }: {
   habit: Habit | null;
   identities: Opt[];
   stacks: { id: string; name: string; anchor: string | null }[];
   tracks: Opt[];
   areas: Opt[];
+  goals?: Opt[];
+  /** Buka bagian Ukuran dengan pilihan "buat ukuran baru". */
+  ukur?: boolean;
   /** Saran jam dari kronotipe (null bila belum ikut tes). */
   suggestions?: Suggestion[] | null;
 }) {
@@ -35,6 +40,8 @@ export function HabitForm({
   const [cueTime, setCueTime] = useState(habit?.cue_time?.slice(0, 5) ?? "");
   const [cueLoc, setCueLoc] = useState(habit?.cue_location ?? "");
   const [friction, setFriction] = useState(habit?.friction_note ?? "");
+  const [measure, setMeasure] = useState<"none" | "new" | "existing">(habit?.track_id ? "existing" : ukur ? "new" : "none");
+  const [metricType, setMetricType] = useState<"number" | "duration">("number");
   const freqDays = habit?.frequency?.type === "weekly" ? habit.frequency.days : [0, 1, 2, 3, 4, 5, 6];
 
   const anchor = stack === "__new" ? newAnchor : stacks.find((s) => s.id === stack)?.anchor ?? stacks.find((s) => s.id === stack)?.name ?? null;
@@ -146,14 +153,49 @@ export function HabitForm({
       <Law n={4} title={build ? "Buat memuaskan" : "Buat tidak memuaskan"}>
         <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">{build ? "Reward langsung" : "Konsekuensi / partner akuntabilitas"}</span>
           <input name="reward" defaultValue={habit?.reward ?? ""} placeholder={build ? "Kopi kedua setelah selesai" : "Lapor ke teman kalau bolong"} className="field" /></label>
-        {tracks.length > 0 && (
-          <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Catat juga ke Track</span>
-            <select name="track_id" defaultValue={habit?.track_id ?? ""} className="field"><option value="">Tidak</option>{tracks.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-            <span className="text-[11px] text-muted">Saat habit dicentang, sesi track tercatat otomatis dan kamu bisa langsung mengisi angkanya (mis. km, halaman, menit).</span></label>
-        )}
         <label className="flex items-center justify-between gap-3 text-sm">Ingatkan “jangan bolong dua kali”
           <input type="checkbox" name="remind_missed" defaultChecked={habit?.remind_missed ?? true} className="size-5 accent-[var(--accent)]" /></label>
       </Law>
+
+      <section aria-label="Ukuran" className="card flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-0.5">
+          <h2 className="font-semibold">📏 Ukuran <span className="text-xs font-normal text-muted">(opsional)</span></h2>
+          <p className="text-xs text-muted">Kalau ada angka yang ingin dilihat naik (km, halaman, menit), isi di sini. Saat dicentang, angkanya bisa langsung diisi dan muncul di heatmap & grafik.</p>
+        </div>
+        <input type="hidden" name="measure" value={measure} />
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Ukuran">
+          {([["none", "Tanpa ukuran"], ["new", "Buat ukuran baru"], ...(tracks.length ? [["existing", "Pakai ukuran yang ada"]] : [])] as [typeof measure, string][]).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={measure === k} onClick={() => setMeasure(k)}
+              className={`min-h-9 rounded-full border px-3 text-xs ${measure === k ? "border-accent bg-accent font-semibold text-on-accent" : "border-line text-ink-2"}`}>{l}</button>
+          ))}
+        </div>
+        {measure === "new" && (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Jenis</span>
+              <select name="metric_type" value={metricType} onChange={(e) => setMetricType(e.target.value as "number" | "duration")} className="field"><option value="number">Angka</option><option value="duration">Durasi (menit)</option></select></label>
+            {metricType === "number" ? (
+              <>
+                <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Nama ukuran</span><input name="metric_name" placeholder="Jarak" className="field" /></label>
+                <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Satuan</span><input name="unit" placeholder="km" className="field" /></label>
+              </>
+            ) : <span />}
+            <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Target (opsional)</span>
+              <div className="flex gap-2"><input name="target" type="number" step="any" min={0} placeholder={metricType === "duration" ? "150" : "25"} className="field" />
+                <select name="period" aria-label="Periode target" className="field w-28"><option value="week">/minggu</option><option value="day">/hari</option><option value="month">/bulan</option></select></div></label>
+          </div>
+        )}
+        {measure === "existing" && (
+          <label className="flex flex-col gap-1.5"><span className="text-xs text-muted">Ukuran</span>
+            <select name="track_id" defaultValue={habit?.track_id ?? tracks[0]?.id ?? ""} className="field">{tracks.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+            <span className="text-[11px] text-muted">Beberapa langkah boleh memakai ukuran yang sama.</span></label>
+        )}
+      </section>
+
+      {goals.length > 0 && (
+        <label className="card flex flex-col gap-1.5 p-4"><span className="font-semibold">🎯 Tujuan <span className="text-xs font-normal text-muted">(opsional)</span></span>
+          <select name="goal_id" defaultValue={habit?.goal_id ?? ""} className="field"><option value="">—</option>{goals.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
+          <span className="text-[11px] text-muted">Langkah ini ikut mengisi heatmap & ringkasan tujuan tersebut.</span></label>
+      )}
 
       <fieldset className="card flex flex-col gap-2 p-4">
         <legend className="sr-only">Jadwal</legend>
@@ -168,7 +210,7 @@ export function HabitForm({
         </div>
       </fieldset>
 
-      <button className="btn btn-primary min-h-12">Simpan habit</button>
+      <button className="btn btn-primary min-h-12">Simpan langkah</button>
     </form>
   );
 }

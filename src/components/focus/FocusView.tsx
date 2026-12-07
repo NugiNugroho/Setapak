@@ -136,7 +136,7 @@ function FocusSetup({ tasks, tracks, presets, preselectTask, zone }: Props) {
         )}
         {tracks.length > 0 && (
           <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
-            Catat durasinya ke track
+            Catat durasinya ke langkah (yang diukur)
             <select className="field" value={trackId} onChange={(e) => setTrackId(e.target.value)}>
               <option value="">— Tidak dicatat —</option>
               {tracks.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}

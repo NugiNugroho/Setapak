@@ -46,6 +46,35 @@ export async function saveHabit(f: FormData) {
     stack_id = data?.id ?? null;
   } else if (stack_id === "__new") stack_id = null;
 
+  // Ukuran: buat track baru, pakai yang ada, atau tanpa ukuran.
+  const measure = s(f, "measure");
+  let track_id = measure === "existing" ? s(f, "track_id") : null;
+  if (measure === "new") {
+    const metricType = s(f, "metric_type") === "duration" ? "duration" : "number";
+    const { data: t } = await supabase
+      .from("tracks")
+      .insert({ name: s(f, "name") ?? "Langkah", icon: s(f, "icon")?.slice(0, 8) ?? null, goal_id: s(f, "goal_id") })
+      .select("id")
+      .single();
+    if (t) {
+      const target = Number(s(f, "target"));
+      await supabase.from("track_metrics").insert({
+        track_id: t.id,
+        name: metricType === "duration" ? "Durasi" : s(f, "metric_name") ?? "Jumlah",
+        unit: metricType === "duration" ? "menit" : s(f, "unit"),
+        metric_type: metricType,
+        aggregation: "sum",
+        target: Number.isFinite(target) && target > 0 ? target : null,
+        period: ["day", "week", "month"].includes(s(f, "period") ?? "") ? s(f, "period") : "week",
+        is_primary: true,
+      });
+      track_id = t.id;
+    }
+  } else if (measure == null) {
+    // Form lama tanpa bagian ukuran: pertahankan nilai yang dikirim (bila ada).
+    track_id = s(f, "track_id");
+  }
+
   const days = f.getAll("days").map(Number);
   const frequency = days.length && days.length < 7 ? { type: "weekly", days } : { type: "daily" };
 
@@ -65,7 +94,8 @@ export async function saveHabit(f: FormData) {
     friction_note: s(f, "friction_note"),
     frequency,
     level: Math.max(1, Number(s(f, "level") ?? 1)),
-    track_id: s(f, "track_id"),
+    track_id,
+    goal_id: s(f, "goal_id"),
     icon: s(f, "icon")?.slice(0, 8) ?? null,
     remind_missed: f.get("remind_missed") === "on",
   };
@@ -297,4 +327,29 @@ export async function saveAnnualReview(year: number, f: FormData) {
     { onConflict: "user_id,year" },
   );
   done();
+}
+
+// ---------------------------------------------------------------- Tujuan ↔ Langkah
+
+/** key: "h:<habitId>" (langkah rutin) atau "t:<trackId>" (langkah diukur). goalId null = lepas. */
+export async function setLangkahGoal(key: string, goalId: string | null) {
+  const supabase = await ctx();
+  const [kind, id] = [key.slice(0, 2), key.slice(2)];
+  if (!/^[0-9a-f-]{36}$/i.test(id) || (goalId && !/^[0-9a-f-]{36}$/i.test(goalId))) return;
+  if (kind === "h:") {
+    await supabase.from("habits").update({ goal_id: goalId }).eq("id", id);
+    if (!goalId) {
+      // Lepas juga dari ukurannya, supaya tidak tetap muncul lewat track.
+      const { data: h } = await supabase.from("habits").select("track_id").eq("id", id).single();
+      if (h?.track_id) await supabase.from("tracks").update({ goal_id: null }).eq("id", h.track_id);
+    }
+  }
+  else if (kind === "t:") await supabase.from("tracks").update({ goal_id: goalId }).eq("id", id);
+  done();
+  revalidatePath("/manifestasi/goal");
+}
+
+export async function linkLangkahForm(goalId: string, f: FormData) {
+  const key = String(f.get("langkah") ?? "");
+  if (key) await setLangkahGoal(key, goalId);
 }

@@ -53,7 +53,7 @@ export default async function Pengaturan() {
         <Section title="Modul aktif">
           {(["task", "keuangan", "life", "tracks"] as const).map((m) => (
             <label key={m} className="flex min-h-12 items-center justify-between border-t border-line-soft first:border-t-0">
-              <span>{({ task: "Task", keuangan: "Keuangan", life: "Manifestasi", tracks: "Tracks" } as Record<string, string>)[m]}</span>
+              <span>{({ task: "Task", keuangan: "Keuangan", life: "Manifestasi", tracks: "Progres langkah" } as Record<string, string>)[m]}</span>
               <input type="checkbox" name={`mod_${m}`} defaultChecked={profile.enabled_modules[m] !== false} className="size-5 accent-[var(--accent)]" />
             </label>
           ))}

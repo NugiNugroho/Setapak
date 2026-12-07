@@ -12,7 +12,7 @@ export default async function Lainnya() {
   const ITEMS = [
     { href: "/fokus", label: "Sesi Fokus", desc: "Pomodoro + video/suara, tercatat otomatis", icon: Timer },
     { href: "/manifestasi", label: label(p, "life"), desc: "Identitas, habit, visi", icon: Sparkles },
-    { href: "/tracks", label: label(p, "tracks"), desc: "Progress hal yang ditekuni", icon: Activity },
+    { href: "/manifestasi/langkah", label: "Langkah", desc: "Kebiasaan & progres yang kamu ukur", icon: Activity },
     { href: "/review", label: label(p, "review"), desc: "Refleksi mingguan", icon: CalendarDays },
     { href: "/jejak", label: "Galeri Jejak", desc: "Foto & catatan perjalananmu", icon: Images },
     { href: `/rangkuman?tahun=${year}`, label: `Rangkuman ${year}`, desc: "Satu tahun dalam angka", icon: Gift },

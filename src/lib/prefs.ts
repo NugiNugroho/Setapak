@@ -36,7 +36,7 @@ export const DEFAULT_LABELS: Record<ModuleKey, string> = {
   task: "Task",
   keuangan: "Keuangan",
   life: "Manifestasi",
-  tracks: "Tracks",
+  tracks: "Progres langkah",
   review: "Weekly Review",
 };
 

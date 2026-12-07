@@ -179,7 +179,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         </div>
       </Card>
 
-      <Card title="3 · Tracks vs target">
+      <Card title="3 · Progres langkah vs target">
         {trackRows.length ? trackRows.map(({ t, p, value, target }) => (
           <div key={t.id} className="flex items-center gap-3">
             <span className="w-36 shrink-0 truncate font-medium">{t.name}</span>
@@ -208,7 +208,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               {h.advice === "up" ? "Siap naik level" : h.advice === "down" ? "Coba turunkan level" : "Pertahankan"}
             </span>
           </div>
-        )) : <Empty>Belum ada habit.</Empty>}
+        )) : <Empty>Belum ada langkah rutin.</Empty>}
       </Card>
 
       <form action={saveReview.bind(null, ws, summary)} className="flex flex-col gap-5">

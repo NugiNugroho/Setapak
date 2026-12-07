@@ -40,7 +40,7 @@ export async function createTrack(f: FormData) {
     name: s(f, "metric_name") ?? (metricType === "duration" ? "Durasi" : "Jumlah"),
     unit: metricType === "duration" ? "menit" : s(f, "unit"),
     metric_type: metricType,
-    aggregation: "sum",
+    aggregation: ["sum", "avg", "last"].includes(s(f, "aggregation") ?? "") ? s(f, "aggregation") : "sum",
     target: n(f, "target"),
     period: s(f, "period") ?? "week",
     is_primary: true,
@@ -69,7 +69,7 @@ export async function setTrackArchived(id: string, archived: boolean) {
   const supabase = await ctx();
   await supabase.from("tracks").update({ archived }).eq("id", id);
   done();
-  if (archived) redirect("/tracks");
+  if (archived) redirect("/manifestasi/langkah");
 }
 
 export async function addMetric(trackId: string, f: FormData) {

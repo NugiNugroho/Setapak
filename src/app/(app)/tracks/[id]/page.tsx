@@ -41,9 +41,9 @@ export default async function TrackDetail({ params }: { params: Promise<{ id: st
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href="/tracks" className="flex items-center gap-1 text-sm font-semibold text-accent"><ChevronLeft size={16} aria-hidden />Semua track</Link>
+      <Link href="/manifestasi/langkah" className="flex items-center gap-1 text-sm font-semibold text-accent"><ChevronLeft size={16} aria-hidden />Langkah</Link>
       <PageHeader
-        eyebrow={<span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: track.color }} />{track.archived ? "Diarsipkan" : "Track"}</span>}
+        eyebrow={<span className="flex items-center gap-2"><span className="size-2.5 rounded-full" style={{ background: track.color }} />{track.archived ? "Diarsipkan" : "Langkah · ukuran"}</span>}
         title={`${track.icon ? track.icon + " " : ""}${track.name}`}
       />
 
@@ -134,12 +134,12 @@ export default async function TrackDetail({ params }: { params: Promise<{ id: st
             {!logs.length && <p className="text-sm text-muted">Belum ada sesi. Mulai timer atau catat manual.</p>}
           </Card>
 
-          <Card title="Pengaturan track">
+          <Card title="Pengaturan ukuran">
             <form action={updateTrack.bind(null, id)} className="grid grid-cols-2 gap-2">
               <Field label="Nama" className="col-span-2"><div className="flex gap-2"><input name="icon" defaultValue={track.icon ?? ""} placeholder="📚" maxLength={8} aria-label="Ikon (emoji)" className="field w-16 text-center text-lg" /><input name="name" defaultValue={track.name} className="field" /></div></Field>
               <Field label="Warna"><select name="color" defaultValue={track.color} className="field">{COLORS.map((c, i) => <option key={c} value={c}>Warna {i + 1}</option>)}</select></Field>
               <Field label="Area"><select name="area_id" defaultValue={track.area_id ?? ""} className="field"><option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-              <Field label="Goal" className="col-span-2"><select name="goal_id" defaultValue={track.goal_id ?? ""} className="field"><option value="">—</option>{(goals.data ?? []).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select></Field>
+              <Field label="Tujuan" className="col-span-2"><select name="goal_id" defaultValue={track.goal_id ?? ""} className="field"><option value="">—</option>{(goals.data ?? []).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</select></Field>
               <Field label="Suara untuk identitas" className="col-span-2"><select name="identity_id" defaultValue={track.identity_id ?? ""} className="field"><option value="">—</option>{(identities.data ?? []).map((i) => <option key={i.id} value={i.id}>{i.statement}</option>)}</select></Field>
               <button formAction={setTrackArchived.bind(null, id, !track.archived)} className="btn text-sm">{track.archived ? "Aktifkan lagi" : "Arsipkan"}</button>
               <button className="btn btn-primary text-sm">Simpan</button>

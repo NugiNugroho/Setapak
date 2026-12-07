@@ -268,13 +268,13 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
                       </Link>
                       {h.streak > 1 && <span className="flex items-center gap-0.5 text-xs font-semibold text-[#9a4a1e]" title="Streak (satu kali bolong masih aman)">🔥{h.streak}</span>}
                     </div>
-                  )) : <p className="text-sm text-muted">Belum ada habit hari ini. <Link href="/manifestasi/habit/baru" className="font-semibold text-accent">Buat habit</Link></p>}
+                  )) : <p className="text-sm text-muted">Belum ada langkah hari ini. <Link href="/manifestasi/langkah/baru" className="font-semibold text-accent">Buat langkah</Link></p>}
                 </BlockCard>
               );
             } else if (b.type === "tracks" && trk) {
               const rows = trk.tracks.map((t) => summarizeTrack(t, trk.metrics.filter((m) => m.track_id === t.id), trk.logs.filter((l) => l.track_id === t.id), today, 4));
               el = (
-                <BlockCard title={title} aside={<Link href="/tracks" className="font-semibold text-accent">Semua</Link>}>
+                <BlockCard title={title} aside={<Link href="/manifestasi/langkah" className="font-semibold text-accent">Semua</Link>}>
                   {rows.length ? rows.map((s) => (
                     <Link key={s.track.id} href={`/tracks/${s.track.id}`} className="flex flex-col gap-1.5 border-t border-line-soft pt-2.5 first:border-t-0 first:pt-0">
                       <div className="flex justify-between text-sm">
@@ -283,7 +283,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
                       </div>
                       {s.pct != null && <Bar pct={s.pct} />}
                     </Link>
-                  )) : <p className="text-sm text-muted">Belum ada track. <Link href="/tracks" className="font-semibold text-accent">Buat track</Link></p>}
+                  )) : <p className="text-sm text-muted">Belum ada langkah yang diukur. <Link href="/manifestasi/langkah/baru" className="font-semibold text-accent">Buat langkah</Link></p>}
                 </BlockCard>
               );
             } else if (b.type === "quote") {

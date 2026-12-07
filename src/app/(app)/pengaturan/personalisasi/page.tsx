@@ -175,7 +175,7 @@ export default async function Personalisasi() {
       </form>
 
       <Card title="Lagu fokus">
-        <p className="text-sm text-muted">Lagu milikmu untuk menemani timer di Tracks (maks. 25 MB per file). Suara latar hujan, ombak, dan brown noise sudah tersedia tanpa unggah.</p>
+        <p className="text-sm text-muted">Lagu milikmu untuk menemani Sesi Fokus (maks. 25 MB per file). Suara latar hujan, ombak, dan brown noise sudah tersedia tanpa unggah.</p>
         {audio.map((a) => (
           <div key={a.id} className="flex min-h-12 items-center gap-3 border-t border-line-soft first:border-t-0">
             <span className="flex-1 truncate text-sm font-medium">{a.title ?? "Lagu"}</span>

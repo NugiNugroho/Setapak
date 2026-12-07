@@ -5,25 +5,31 @@ import { PageHeader, Card, Field, Bar, Empty } from "@/components/ui";
 import { LifeNav } from "@/components/life/LifeNav";
 import { ImageField } from "@/components/personal/ImageField";
 import { signedUrls } from "@/lib/media";
+import { loadLangkah, combinedActivity, KIND_LABEL } from "@/lib/langkah";
+import { formatMetric } from "@/lib/tracks";
+import { Heatmap } from "@/components/tracks/Heatmap";
+import Link from "next/link";
+import { X, Flame } from "lucide-react";
 import {
   saveGoal, addMilestone, toggleMilestone, deleteMilestone, achieveGoal, setGoalStatus, addVision, deleteVision,
+  setLangkahGoal, linkLangkahForm,
 } from "../actions";
 
-export const metadata = { title: "Visi & Goal" };
+export const metadata = { title: "Visi & Tujuan" };
 
 export default async function GoalPage() {
   const { supabase, profile } = await requireProfile();
   const today = todayISO(profile.timezone);
-  const [goals, ms, areas, ids, vision, habits, tracks, tasks] = await Promise.all([
+  const [goals, ms, areas, ids, vision, tasks, langkah] = await Promise.all([
     supabase.from("goals").select("*").order("status").order("target_date", { nullsFirst: false }),
     supabase.from("milestones").select("*").order("sort_order").order("created_at"),
     supabase.from("life_areas").select("id,name,color").order("sort_order"),
     supabase.from("identities").select("id,statement").eq("archived", false),
     supabase.from("vision_items").select("*").order("sort_order").order("created_at"),
-    supabase.from("habits").select("id,identity_id").eq("archived", false),
-    supabase.from("tracks").select("id,goal_id").eq("archived", false),
     supabase.from("tasks").select("id,goal_id,completed_at").not("goal_id", "is", null),
+    loadLangkah(supabase, today, profile.timezone),
   ]);
+  const items = langkah.items;
   const area = new Map((areas.data ?? []).map((a) => [a.id, a]));
   const visionUrls = await signedUrls(supabase, (vision.data ?? []).map((v) => v.image_path));
   const active = (goals.data ?? []).filter((g) => g.status === "active");
@@ -31,11 +37,11 @@ export default async function GoalPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <PageHeader eyebrow="Manifestasi" title="Visi & Goal" />
+      <PageHeader eyebrow="Manifestasi" title="Visi & Tujuan" />
       <LifeNav current="goal" />
 
       <Card title="Visi">
-        <p className="text-xs text-muted">Gambaran hidup yang kamu tuju, per area. Goal tanpa sistem hanyalah keinginan; tautkan setiap goal ke habit atau track.</p>
+        <p className="text-xs text-muted">Gambaran hidup yang kamu tuju, per area. Tujuan tanpa sistem hanyalah keinginan; hubungkan setiap tujuan ke langkah-langkah yang mengisinya.</p>
         {(vision.data ?? []).length ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(vision.data ?? []).map((v) => {
@@ -66,8 +72,9 @@ export default async function GoalPage() {
           const doneCount = list.filter((m) => m.done_at).length;
           const p = list.length ? (doneCount / list.length) * 100 : 0;
           const a = area.get(g.area_id ?? "");
-          const linkedTracks = (tracks.data ?? []).filter((t) => t.goal_id === g.id).length;
-          const linkedHabits = g.identity_id ? (habits.data ?? []).filter((h) => h.identity_id === g.identity_id).length : 0;
+          const steps = items.filter((l) => l.goalId === g.id);
+          const act = combinedActivity(steps, today);
+          const candidates = items.filter((l) => l.goalId !== g.id);
           const goalTasks = (tasks.data ?? []).filter((t) => t.goal_id === g.id);
           return (
             <section key={g.id} aria-label={g.title} className="card flex flex-col gap-3 p-4">
@@ -81,8 +88,42 @@ export default async function GoalPage() {
               </div>
               <Bar pct={p} height={8} />
               <span className="text-xs text-muted">
-                {[g.target_date && `target ${formatShortDate(g.target_date, today)}`, g.metric && `ukuran: ${g.metric}`, `${linkedHabits} habit`, `${linkedTracks} track`, goalTasks.length && `${goalTasks.filter((t) => t.completed_at).length}/${goalTasks.length} task`].filter(Boolean).join(" · ")}
+                {[g.target_date && `target ${formatShortDate(g.target_date, today)}`, g.metric && `ukuran: ${g.metric}`, `${steps.length} langkah`, goalTasks.length && `${goalTasks.filter((t) => t.completed_at).length}/${goalTasks.length} task`].filter(Boolean).join(" · ")}
               </span>
+              <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold tracking-wide text-muted uppercase">Langkah menuju tujuan ini</span>
+                  {steps.length > 0 && <span className="flex items-center gap-1 text-muted">{act.activeDays} hari aktif / 12 mgg{act.current > 1 && <><Flame size={12} className="text-[#C2714F]" aria-hidden />{act.current}</>}</span>}
+                </div>
+                {steps.length > 0 && <div className="overflow-hidden"><Heatmap cells={act.cells} size={9} label={`Aktivitas gabungan ${g.title}`} /></div>}
+                {steps.map((l) => (
+                  <div key={l.key} className="flex min-h-10 items-center gap-2 border-t border-line-soft pt-1.5 first-of-type:border-0">
+                    <Link href={l.href} className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-sm font-semibold">{l.icon ? `${l.icon} ` : ""}{l.name}</span>
+                      <span className="text-[11px] text-muted">
+                        {KIND_LABEL[l.kind]}
+                        {l.summary ? ` · ${l.summary.primary.name} ${formatMetric(l.summary.periodValue, l.summary.primary)}${l.summary.primary.target ? ` / ${formatMetric(l.summary.primary.target, l.summary.primary)}` : ""}` : ""}
+                        {l.streak > 1 ? ` · 🔥${l.streak}` : ""}
+                      </span>
+                    </Link>
+                    <form action={setLangkahGoal.bind(null, l.key, null)}>
+                      <button aria-label={`Lepas ${l.name} dari tujuan`} className="flex size-9 items-center justify-center text-muted hover:text-neg"><X size={14} aria-hidden /></button>
+                    </form>
+                  </div>
+                ))}
+                {candidates.length > 0 ? (
+                  <form action={linkLangkahForm.bind(null, g.id)} className="flex gap-2">
+                    <label className="flex-1"><span className="sr-only">Hubungkan langkah</span>
+                      <select name="langkah" className="field min-h-10" defaultValue="">
+                        <option value="" disabled>+ Hubungkan langkah…</option>
+                        {candidates.map((l) => <option key={l.key} value={l.key}>{l.icon ? `${l.icon} ` : ""}{l.name} ({KIND_LABEL[l.kind]})</option>)}
+                      </select></label>
+                    <button className="btn min-h-10 text-sm">Hubungkan</button>
+                  </form>
+                ) : !steps.length ? (
+                  <p className="text-xs text-muted"><Link href="/manifestasi/langkah/baru" className="font-semibold text-accent">Buat langkah</Link> lalu hubungkan ke tujuan ini.</p>
+                ) : null}
+              </div>
               <div className="flex flex-col">
                 {list.map((m) => (
                   <div key={m.id} className="flex min-h-11 items-center gap-2 border-t border-line-soft">
@@ -107,7 +148,7 @@ export default async function GoalPage() {
                     <textarea name="reflection" rows={3} className="field py-2" /></label>
                   <div className="flex gap-2">
                     <button className="btn btn-primary text-sm">Tercapai</button>
-                    <button formAction={setGoalStatus.bind(null, g.id, "released")} className="btn text-sm">Lepaskan goal ini</button>
+                    <button formAction={setGoalStatus.bind(null, g.id, "released")} className="btn text-sm">Lepaskan tujuan ini</button>
                   </div>
                 </form>
               </details>
@@ -115,17 +156,17 @@ export default async function GoalPage() {
           );
         })}
       </div>
-      {!active.length && <Empty>Belum ada goal aktif.</Empty>}
+      {!active.length && <Empty>Belum ada tujuan aktif.</Empty>}
 
-      <Card title="Goal baru">
+      <Card title="Tujuan baru">
         <form action={saveGoal} className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          <Field label="Goal" className="col-span-2"><input name="title" required placeholder="Lolos LPDP tahap 1" className="field" /></Field>
+          <Field label="Tujuan" className="col-span-2"><input name="title" required placeholder="Lolos LPDP tahap 1" className="field" /></Field>
           <Field label="Target tanggal"><input type="date" name="target_date" className="field" /></Field>
           <Field label="Area"><select name="area_id" className="field"><option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
           <Field label="Mengapa ini penting?" className="col-span-2"><input name="why" className="field" /></Field>
           <Field label="Ukuran keberhasilan"><input name="metric" placeholder="Pengumuman lolos" className="field" /></Field>
           <Field label="Identitas"><select name="identity_id" className="field"><option value="">—</option>{(ids.data ?? []).map((i) => <option key={i.id} value={i.id}>{i.statement}</option>)}</select></Field>
-          <button className="btn btn-primary col-span-2 md:col-span-4">Tambah goal</button>
+          <button className="btn btn-primary col-span-2 md:col-span-4">Tambah tujuan</button>
         </form>
       </Card>
 

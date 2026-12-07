@@ -13,7 +13,7 @@ const TYPES: Record<string, string> = {
   note: "Catatan bebas",
   finance: "Ringkasan keuangan",
   habits: "Habit hari ini",
-  tracks: "Tracks & streak",
+  tracks: "Progres langkah & streak",
   quote: "Kutipan",
   music: "Playlist (Spotify/YouTube)",
 };

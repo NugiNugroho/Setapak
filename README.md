@@ -44,6 +44,7 @@ Rencana berikutnya: PIN untuk nominal tersembunyi, notifikasi push, vision board
    - `supabase/migrations/20261122000300_personalisasi.sql` (juga membuat bucket Storage `media`)
    - `supabase/migrations/20261122000400_onboarding.sql` (panduan awal, penanda, notifikasi)
    - `supabase/migrations/20261206000000_focus.sql` (riwayat Sesi Fokus)
+   - `supabase/migrations/20261207000000_langkah.sql` (Langkah ↔ Tujuan)
 
    (Atau dengan Supabase CLI: `supabase link --project-ref <ref>` lalu `supabase db push`.)
 3. **Authentication → URL Configuration**

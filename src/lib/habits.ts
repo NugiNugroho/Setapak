@@ -20,6 +20,7 @@ export type Habit = {
   frequency: Frequency;
   level: number;
   track_id: string | null;
+  goal_id?: string | null;
   remind_missed: boolean;
   icon?: string | null;
   archived: boolean;
