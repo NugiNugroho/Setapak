@@ -7,7 +7,7 @@ import { ReminderSettings } from "@/components/settings/ReminderSettings";
 import { EnergyBar } from "@/components/chrono/EnergyBar";
 import { TYPES, fmt, toMin, defaultReminders } from "@/lib/chrono";
 import {
-  saveProfile, savePrivacy, addAffirmation, toggleAffirmation, deleteAffirmation, addIdentity, deleteIdentity,
+  saveProfile, savePrivacy, addAffirmation, updateAffirmation, toggleAffirmation, deleteAffirmation, addIdentity, deleteIdentity,
 } from "./actions";
 
 export const metadata = { title: "Pengaturan" };
@@ -111,10 +111,27 @@ export default async function Pengaturan() {
       <Section title="Afirmasi" id="afirmasi">
         <ul className="flex flex-col">
           {affirmations?.map((a) => (
-            <li key={a.id} className="flex min-h-12 items-center gap-3 border-t border-line-soft first:border-t-0">
-              <span className={`flex-1 ${a.active ? "" : "text-muted line-through"}`}>{a.text}{areaName(a.area_id) && <span className="ml-2 text-xs text-muted no-underline">· {areaName(a.area_id)}</span>}</span>
-              <form action={toggleAffirmation.bind(null, a.id, !a.active)}><button className="btn min-h-9 text-xs">{a.active ? "Nonaktifkan" : "Aktifkan"}</button></form>
-              <form action={deleteAffirmation.bind(null, a.id)}><button aria-label="Hapus afirmasi" className="btn size-9 px-0 text-neg"><Trash2 size={15} aria-hidden /></button></form>
+            <li key={a.id} className="border-t border-line-soft first:border-t-0">
+              <details className="group">
+                <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3">
+                  <span className={`flex-1 ${a.active ? "" : "text-muted line-through"}`}>{a.text}{areaName(a.area_id) && <span className="ml-2 text-xs text-muted no-underline">· {areaName(a.area_id)}</span>}</span>
+                  <span className="text-xs font-semibold text-accent group-open:hidden">Ubah</span>
+                </summary>
+                <div className="flex flex-col gap-2 pb-3">
+                  <form action={updateAffirmation.bind(null, a.id)} className="flex flex-col gap-2">
+                    <label><span className="sr-only">Teks afirmasi</span><textarea name="text" defaultValue={a.text} required rows={2} className="field py-2" /></label>
+                    <div className="flex flex-wrap gap-2">
+                      <label className="min-w-[140px] flex-1"><span className="sr-only">Area hidup</span>
+                        <select name="area_id" defaultValue={a.area_id ?? ""} className="field"><option value="">Tanpa area</option>{(areas ?? []).map((ar) => <option key={ar.id} value={ar.id}>{ar.name}</option>)}</select></label>
+                      <button className="btn btn-primary text-sm">Simpan</button>
+                    </div>
+                  </form>
+                  <div className="flex gap-2">
+                    <form action={toggleAffirmation.bind(null, a.id, !a.active)}><button className="btn min-h-9 text-xs">{a.active ? "Nonaktifkan" : "Aktifkan"}</button></form>
+                    <form action={deleteAffirmation.bind(null, a.id)}><button className="btn min-h-9 text-xs text-neg"><Trash2 size={14} aria-hidden />Hapus</button></form>
+                  </div>
+                </div>
+              </details>
             </li>
           ))}
         </ul>

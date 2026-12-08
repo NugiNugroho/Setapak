@@ -35,7 +35,12 @@ export function AffirmationBlock({
     >
       <div className="flex items-center justify-between gap-3 text-xs font-semibold tracking-wide uppercase opacity-80">
         <span>{title}{item?.area ? ` · ${item.area}` : ""}</span>
-        {total > 0 && <span className="font-medium normal-case">{index + 1} / {total}</span>}
+        <span className="flex items-center gap-3 font-medium normal-case">
+          {total > 0 && <span>{index + 1} / {total}</span>}
+          {total > 0 && (
+            <Link href={sourceLabel === "identitas" ? "/manifestasi" : "/pengaturan#afirmasi"} className="rounded-md bg-on-accent/15 px-2 py-0.5 font-semibold">Ubah</Link>
+          )}
+        </span>
       </div>
       {item ? (
         <p className="max-w-2xl text-xl leading-snug font-semibold tracking-tight md:text-[26px]">{item.text}</p>

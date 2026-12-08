@@ -33,6 +33,14 @@ export async function addAffirmation(form: FormData) {
   done();
 }
 
+export async function updateAffirmation(id: string, form: FormData) {
+  const text = String(form.get("text") ?? "").trim();
+  if (!text) return;
+  const { supabase } = await requireProfile();
+  await supabase.from("affirmations").update({ text, area_id: (form.get("area_id") as string) || null }).eq("id", id);
+  done();
+}
+
 export async function toggleAffirmation(id: string, active: boolean) {
   const { supabase } = await requireProfile();
   await supabase.from("affirmations").update({ active }).eq("id", id);
