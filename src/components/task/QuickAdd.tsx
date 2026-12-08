@@ -64,7 +64,9 @@ export function QuickAdd({
         setChipKey(null);
         if (showDest && view) {
           const to = viewOf(effective, today);
-          setNotice(to !== view ? { text: `Ditambahkan ke ${VIEW_LABEL[to]}`, view: to } : null);
+          // Di tab Semua, task yang bukan someday langsung terlihat.
+          const visible = to === view || (view === "semua" && to !== "someday");
+          setNotice(visible ? null : { text: `Ditambahkan ke ${VIEW_LABEL[to]}`, view: to === "tanpa" ? "semua" : to });
         }
       }
       ref.current?.focus();
@@ -169,15 +171,15 @@ export function QuickAdd({
   );
 }
 
-type View = "hari-ini" | "inbox" | "mendatang" | "someday";
-const VIEW_LABEL: Record<View, string> = { "hari-ini": "Hari ini", inbox: "Inbox", mendatang: "Mendatang", someday: "Someday" };
+type View = "semua" | "hari-ini" | "tanpa" | "mendatang" | "someday";
+const VIEW_LABEL: Record<View, string> = { semua: "Semua", "hari-ini": "Hari ini", tanpa: "Tanpa tanggal", mendatang: "Mendatang", someday: "Someday" };
 
 const DEST_CHIPS: { kind: TaskDest["kind"]; label: string }[] = [
   { kind: "today", label: "Hari ini" },
   { kind: "tomorrow", label: "Besok" },
   { kind: "date", label: "Pilih tanggal" },
   { kind: "someday", label: "Someday" },
-  { kind: "inbox", label: "Inbox" },
+  { kind: "inbox", label: "Tanpa tanggal" },
 ];
 
 /** Tanggal pilihan → chip yang paling pas. */
@@ -195,7 +197,7 @@ function typedDest(someday: boolean, date: string | null, today: string): TaskDe
 /** Tujuan → tab Task tempat task itu akan terlihat. */
 function viewOf(d: TaskDest, today: string): View {
   if (d.kind === "someday") return "someday";
-  if (d.kind === "inbox") return "inbox";
+  if (d.kind === "inbox") return "tanpa";
   if (d.kind === "today" || (d.kind === "date" && d.date! <= today)) return "hari-ini";
   return "mendatang";
 }

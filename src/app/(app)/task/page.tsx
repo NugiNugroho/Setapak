@@ -12,8 +12,8 @@ import { TaskItem } from "@/components/task/TaskItem";
 export const metadata = { title: "Task" };
 
 const VIEWS = [
+  { key: "semua", label: "Semua" },
   { key: "hari-ini", label: "Hari ini" },
-  { key: "inbox", label: "Inbox" },
   { key: "mendatang", label: "Mendatang" },
   { key: "someday", label: "Someday" },
   { key: "selesai", label: "Selesai" },
@@ -23,7 +23,9 @@ const FIELDS =
   "id,title,notes,due_date,due_time,priority,is_top,energy,estimate_min,labels,someday,recurrence_rule,postpone_count,completed_at,parent_id";
 
 export default async function TaskPage({ searchParams }: { searchParams: Promise<{ v?: string; baru?: string; label?: string }> }) {
-  const { v = "hari-ini", baru, label } = await searchParams;
+  const { v: vParam, baru, label } = await searchParams;
+  // "Semua" jadi tampilan bawaan; tautan lama ?v=inbox diarahkan ke Semua.
+  const v = VIEWS.some((x) => x.key === vParam) ? vParam! : "semua";
   const { supabase, profile } = await requireProfile();
   const today = todayISO(profile.timezone);
   const rollover = supabase.rpc("rollover_tasks", { p_today: today });
@@ -32,7 +34,7 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
   if (v === "selesai") q = q.not("completed_at", "is", null).order("completed_at", { ascending: false }).limit(50);
   else {
     q = q.is("completed_at", null);
-    if (v === "inbox") q = q.is("due_date", null).eq("someday", false);
+    if (v === "semua") q = q.eq("someday", false).order("due_date", { nullsFirst: false });
     else if (v === "mendatang") q = q.gt("due_date", today).order("due_date");
     else if (v === "someday") q = q.eq("someday", true);
     else q = q.lte("due_date", today).eq("someday", false);
@@ -45,11 +47,21 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
     q,
     Promise.all([
       supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null).lte("due_date", today).eq("someday", false),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null).is("due_date", null).eq("someday", false),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null).eq("someday", false),
     ]),
   ]);
   const tasks = (data ?? []) as Task[];
-  const countFor: Record<string, number | null> = { "hari-ini": counts[0].count, inbox: counts[1].count };
+  const countFor: Record<string, number | null> = { "hari-ini": counts[0].count, semua: counts[1].count };
+
+  // "Semua": dikelompokkan Hari ini (termasuk terlambat) · Mendatang · Tanpa tanggal.
+  const sections: { key: string; title: string; list: Task[]; showDate: boolean }[] =
+    v === "semua"
+      ? [
+          { key: "hari-ini", title: "Hari ini", list: tasks.filter((t) => t.due_date && t.due_date <= today), showDate: true },
+          { key: "mendatang", title: "Mendatang", list: tasks.filter((t) => t.due_date && t.due_date > today), showDate: true },
+          { key: "tanpa", title: "Tanpa tanggal", list: tasks.filter((t) => !t.due_date), showDate: false },
+        ].filter((x) => x.list.length)
+      : [];
 
   // Kelompokkan "Mendatang" per tanggal.
   const groups: [string, Task[]][] = [];
@@ -87,7 +99,7 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
       </nav>
 
       {v !== "selesai" && (
-        <QuickAdd today={today} autoFocus={!!baru} showDest view={v as "hari-ini" | "inbox" | "mendatang" | "someday"} />
+        <QuickAdd today={today} autoFocus={!!baru} showDest view={v as "semua" | "hari-ini" | "mendatang" | "someday"} />
       )}
       {v !== "selesai" && (
         <Tip id="task-tujuan">
@@ -107,7 +119,20 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
         </div>
       )}
 
-      {v === "mendatang" ? (
+      {v === "semua" ? (
+        sections.length ? (
+          sections.map((sec) => (
+            <section key={sec.key} aria-label={sec.title} className="flex flex-col gap-1.5">
+              <h2 className="text-xs font-bold tracking-wide text-muted uppercase">{sec.title} · {sec.list.length}</h2>
+              <div className="card px-4">{sec.list.map((t) => <TaskItem key={t.id} task={t} today={today} showDate={sec.showDate} />)}</div>
+            </section>
+          ))
+        ) : (
+          <EmptyState icon={<SquareCheck size={24} aria-hidden />} title="Belum ada task" desc="Tambahkan satu langkah kecil. Tidak perlu banyak, yang penting jalan.">
+            <TaskExamples today={today} examples={["Minum segelas air", "Baca 10 halaman 20.00", "Jalan kaki 15 menit #sehat"]} />
+          </EmptyState>
+        )
+      ) : v === "mendatang" ? (
         groups.length ? (
           groups.map(([date, list]) => (
             <section key={date} aria-label={date} className="flex flex-col gap-1.5">
