@@ -86,7 +86,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
     const cells = days.map((d) => ({ d, s: d > end || d < h.createdDate ? "future" : h.logs.get(d) ?? "none" }));
     const counted = cells.filter((c) => c.s !== "future");
     const kept = counted.filter((c) => c.s === "done" || c.s === "minimal").length;
-    return { h, cells, pct: counted.length ? Math.round((kept / counted.length) * 100) : null };
+    if (h.frequency.type === "times") {
+      // Target mingguan: hari tanpa centang bukan bolong; nilai = tercapai atau belum.
+      const target = h.frequency.times;
+      return { h, cells: cells.map((c) => (c.s === "none" ? { ...c, s: "future" } : c)), pct: Math.min(100, Math.round((kept / target) * 100)), weekly: `${kept}/${target}` };
+    }
+    return { h, cells, pct: counted.length ? Math.round((kept / counted.length) * 100) : null, weekly: null as string | null };
   });
 
   // Minggu pertama: rekap istimewa sejak akun dibuat (sampai review pertama selesai).
@@ -199,11 +204,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       </Card>
 
       <Card title="5 · Konsistensi habit">
-        {habitRows.length ? habitRows.map(({ h, cells, pct }) => (
+        {habitRows.length ? habitRows.map(({ h, cells, pct, weekly }) => (
           <div key={h.id} className="flex flex-wrap items-center gap-3 border-t border-line-soft py-2 first:border-t-0">
             <Link href={`/manifestasi/habit/${h.id}`} className="min-w-[160px] flex-1 font-semibold">{h.name}</Link>
             <span className="flex gap-1" aria-hidden>{cells.map((c) => <span key={c.d} className="size-[18px] rounded-[5px]" style={{ background: COLOR[c.s] }} />)}</span>
-            <b className="w-11 text-right">{pct == null ? "—" : `${pct}%`}</b>
+            <b className="w-11 text-right" title={weekly ? "Kali / target minggu ini" : undefined}>{weekly ?? (pct == null ? "—" : `${pct}%`)}</b>
             <span className={`w-36 rounded-md px-2 py-1 text-center text-xs font-semibold ${h.advice === "up" ? "bg-accent-soft text-accent" : h.advice === "down" ? "bg-warn-soft text-warn" : "bg-sidebar text-ink-2"}`}>
               {h.advice === "up" ? "Siap naik level" : h.advice === "down" ? "Coba turunkan level" : "Pertahankan"}
             </span>

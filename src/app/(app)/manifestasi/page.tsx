@@ -25,12 +25,14 @@ export default async function LifePage() {
   ]);
 
   const todayHabits = habits.filter((h) => h.scheduledToday);
-  const keptToday = todayHabits.filter((h) => h.today === "done" || h.today === "minimal").length;
+  const dueHabits = todayHabits.filter((h) => h.dueToday);
+  const keptToday = dueHabits.filter((h) => h.today === "done" || h.today === "minimal").length;
   const groups: { id: string; name: string; anchor: string | null; items: HabitView[] }[] = [
     ...stacks.map((s) => ({ ...s, items: todayHabits.filter((h) => h.stack_id === s.id) })),
     { id: "none", name: "Tanpa rantai", anchor: null, items: todayHabits.filter((h) => !h.stack_id) },
   ].filter((g) => g.items.length);
   const warnings = habits.filter((h) => h.remind_missed && h.missed >= 1 && h.today == null && h.scheduledToday);
+  const weekRisks = habits.filter((h) => h.remind_missed && h.week?.atRisk && h.today == null);
   const advice = habits.filter((h) => h.advice === "up" || h.advice === "down");
   const cum = votes.cumulative;
   const cumMax = Math.max(1, ...cum);
@@ -82,7 +84,7 @@ export default async function LifePage() {
       </details>
 
       <div className="flex flex-wrap gap-5">
-        <Card title="Langkah hari ini" aside={todayHabits.length ? `${keptToday} dari ${todayHabits.length} · ${formatLongDate(today).split(",")[0]}` : undefined} className="min-w-0 grow-[1.6] basis-[440px]">
+        <Card title="Langkah hari ini" aside={dueHabits.length ? `${keptToday} dari ${dueHabits.length} · ${formatLongDate(today).split(",")[0]}` : undefined} className="min-w-0 grow-[1.6] basis-[440px]">
           {groups.length ? groups.map((g) => (
             <div key={g.id} className="flex flex-col">
               <div className="flex items-baseline justify-between gap-2 pt-1">
@@ -120,6 +122,13 @@ export default async function LifePage() {
               <span className={`flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase ${h.missed >= 2 ? "text-neg" : "text-warn"}`}><AlertTriangle size={14} aria-hidden />{h.missed >= 2 ? `Terlewat ${h.missed}× berturut-turut` : "Jangan bolong dua kali"}</span>
               <p className="font-semibold">{h.name} terlewat {h.missed >= 2 ? "beberapa hari" : "kemarin"}.</p>
               {h.two_min_version && <p className="text-sm text-ink-2">Versi 2 menitnya cukup untuk menjaga rantai: {h.two_min_version}.</p>}
+            </section>
+          ))}
+          {weekRisks.map((h) => (
+            <section key={h.id} aria-label="Target minggu ini" className="flex flex-col gap-2 rounded-2xl border border-[#F0DDB8] bg-warn-soft p-4">
+              <span className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-warn uppercase"><AlertTriangle size={14} aria-hidden />Target minggu ini</span>
+              <p className="font-semibold">{h.name}: {h.week!.done}/{h.week!.target}, butuh {h.week!.target - h.week!.done} lagi dalam {h.week!.daysLeft} hari.</p>
+              {h.two_min_version && <p className="text-sm text-ink-2">Versi 2 menit tetap dihitung: {h.two_min_version}.</p>}
             </section>
           ))}
           {advice.map((h) => (

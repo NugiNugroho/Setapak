@@ -42,7 +42,11 @@ export function HabitForm({
   const [friction, setFriction] = useState(habit?.friction_note ?? "");
   const [measure, setMeasure] = useState<"none" | "new" | "existing">(habit?.track_id ? "existing" : ukur ? "new" : "none");
   const [metricType, setMetricType] = useState<"number" | "duration">("number");
-  const freqDays = habit?.frequency?.type === "weekly" ? habit.frequency.days : [0, 1, 2, 3, 4, 5, 6];
+  const freq = habit?.frequency ?? { type: "daily" as const };
+  const [freqMode, setFreqMode] = useState<"daily" | "weekly" | "times">(freq.type);
+  const [times, setTimes] = useState(freq.type === "times" ? freq.times : 2);
+  const freqDays = freq.type === "weekly" ? freq.days : [1, 3, 5];
+  const preferDays = freq.type === "times" ? freq.prefer ?? [] : [];
 
   const anchor = stack === "__new" ? newAnchor : stacks.find((s) => s.id === stack)?.anchor ?? stacks.find((s) => s.id === stack)?.name ?? null;
   const sentence = intention({ kind, name, cue_time: cueTime || null, cue_location: cueLoc || null, friction_note: friction || null, stackAnchor: anchor });
@@ -197,17 +201,53 @@ export function HabitForm({
           <span className="text-[11px] text-muted">Langkah ini ikut mengisi heatmap & ringkasan tujuan tersebut.</span></label>
       )}
 
-      <fieldset className="card flex flex-col gap-2 p-4">
+      <fieldset className="card flex flex-col gap-3 p-4">
         <legend className="sr-only">Jadwal</legend>
-        <span className="text-xs text-muted">Jadwal</span>
-        <div className="flex flex-wrap gap-1.5">
-          {DAYS.map(([d, l]) => (
-            <label key={d} className="cursor-pointer">
-              <input type="checkbox" name="days" value={d} defaultChecked={freqDays.includes(d)} className="peer sr-only" />
-              <span className="flex min-h-10 min-w-11 items-center justify-center rounded-lg border border-line px-2 text-sm peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-on-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{l}</span>
-            </label>
+        <span className="font-semibold">📅 Jadwal</span>
+        <input type="hidden" name="freq_mode" value={freqMode} />
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Jenis jadwal">
+          {([["daily", "Setiap hari"], ["weekly", "Hari tertentu"], ["times", "x kali seminggu"]] as const).map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={freqMode === k} onClick={() => setFreqMode(k)}
+              className={`min-h-9 rounded-full border px-3 text-xs ${freqMode === k ? "border-accent bg-accent font-semibold text-on-accent" : "border-line text-ink-2"}`}>{l}</button>
           ))}
         </div>
+
+        {freqMode === "weekly" && (
+          <div className="flex flex-wrap gap-1.5">
+            {DAYS.map(([d, l]) => (
+              <label key={d} className="cursor-pointer">
+                <input type="checkbox" name="days" value={d} defaultChecked={freqDays.includes(d)} className="peer sr-only" />
+                <span className="flex min-h-10 min-w-11 items-center justify-center rounded-lg border border-line px-2 text-sm peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-on-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{l}</span>
+              </label>
+            ))}
+          </div>
+        )}
+
+        {freqMode === "times" && (
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <span className="text-sm">Minimal</span>
+              <div className="flex items-center rounded-xl border border-line">
+                <button type="button" onClick={() => setTimes((t) => Math.max(1, t - 1))} className="flex size-10 items-center justify-center text-lg" aria-label="Kurangi">−</button>
+                <input name="times" value={times} readOnly className="w-8 bg-transparent text-center font-bold" aria-label="Kali per minggu" />
+                <button type="button" onClick={() => setTimes((t) => Math.min(6, t + 1))} className="flex size-10 items-center justify-center text-lg" aria-label="Tambah">+</button>
+              </div>
+              <span className="text-sm">× seminggu</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs text-muted">Hari saran (opsional): untuk pengingat, tidak wajib</span>
+              <div className="flex flex-wrap gap-1.5">
+                {DAYS.map(([d, l]) => (
+                  <label key={d} className="cursor-pointer">
+                    <input type="checkbox" name="prefer" value={d} defaultChecked={preferDays.includes(d)} className="peer sr-only" />
+                    <span className="flex min-h-10 min-w-11 items-center justify-center rounded-lg border border-dashed border-line px-2 text-sm peer-checked:border-solid peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:font-semibold peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent">{l}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-muted">Muncul setiap hari di grup “Minggu ini”. Hari tanpa centang tidak dianggap bolong; yang dinilai apakah target minimal tercapai sampai Minggu. Lebih dari target tetap bisa dicentang.</p>
+          </div>
+        )}
       </fieldset>
 
       <button className="btn btn-primary min-h-12">Simpan langkah</button>

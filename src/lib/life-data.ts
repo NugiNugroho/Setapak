@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays } from "./dates";
-import { consistency, habitStreak, isScheduled, levelAdvice, missedStreak, type Habit, type HabitStatus } from "./habits";
+import { consistency, habitStreak, isScheduled, isWeeklyTarget, levelAdvice, missedStreak, weekProgress, type Habit, type HabitStatus, type WeekProgress } from "./habits";
 
 export type HabitView = Habit & {
   logs: Map<string, HabitStatus>;
@@ -12,6 +12,10 @@ export type HabitView = Habit & {
   /** Streak memaafkan: satu kali bolong masih aman. */
   streak: number;
   graceUsed: boolean;
+  /** Progres minggu ini untuk langkah "x kali seminggu" (null untuk jadwal harian/hari tertentu). */
+  week: WeekProgress | null;
+  /** Dihitung dalam "x dari y hari ini": jadwal biasa, atau target mingguan yang dikerjakan/terancam/hari saran. */
+  dueToday: boolean;
   advice: ReturnType<typeof levelAdvice>;
   strip: { date: string; status: HabitStatus | "none" | "off" }[];
   createdDate: string;
@@ -41,7 +45,11 @@ export async function loadHabits(supabase: SupabaseClient, today: string, tz: st
     const createdDate = dayOf(hb.created_at);
     const c21 = consistency(hb, logs, today, 21, createdDate);
     const age = Math.round((Date.parse(today) - Date.parse(createdDate)) / 864e5);
+    const week = weekProgress(hb, logs, today);
+    const doneToday = logs.get(today) === "done" || logs.get(today) === "minimal";
     return {
+      week,
+      dueToday: week ? doneToday || (!week.met && (week.atRisk || week.preferToday)) : isScheduled(hb, today),
       ...hb,
       frequency: hb.frequency ?? { type: "daily" },
       logs,
@@ -56,6 +64,8 @@ export async function loadHabits(supabase: SupabaseClient, today: string, tz: st
       strip: Array.from({ length: 30 }, (_, i) => {
         const date = addDays(today, i - 29);
         if (date < createdDate || !isScheduled(hb, date)) return { date, status: "off" as const };
+        // Target mingguan: hari tanpa centang bukan "bolong".
+        if (isWeeklyTarget(hb) && !logs.get(date)) return { date, status: "off" as const };
         return { date, status: logs.get(date) ?? ("none" as const) };
       }),
     };

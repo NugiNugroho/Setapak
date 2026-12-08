@@ -15,7 +15,10 @@ export default async function LangkahPage() {
   const { supabase, profile } = await requireProfile();
   const today = todayISO(profile.timezone);
   const { items } = await loadLangkah(supabase, today, profile.timezone);
-  const todayItems = items.filter((l) => l.habit?.scheduledToday);
+  const weekly = items
+    .filter((l) => l.habit?.week)
+    .sort((a, b) => Number(a.habit!.week!.met) - Number(b.habit!.week!.met) || Number(b.habit!.week!.atRisk) - Number(a.habit!.week!.atRisk));
+  const todayItems = items.filter((l) => l.habit?.scheduledToday && !l.habit.week);
   const others = items.filter((l) => !l.habit?.scheduledToday);
 
   return (
@@ -35,6 +38,14 @@ export default async function LangkahPage() {
               <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Hari ini · {todayItems.filter((l) => l.habit?.today === "done" || l.habit?.today === "minimal").length}/{todayItems.length}</h2>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {todayItems.map((l) => <LangkahCard key={l.key} l={l} today={today} />)}
+              </div>
+            </section>
+          )}
+          {weekly.length > 0 && (
+            <section className="flex flex-col gap-3" aria-label="Minggu ini">
+              <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Minggu ini · {weekly.filter((l) => l.habit!.week!.met).length}/{weekly.length} tercapai</h2>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {weekly.map((l) => <LangkahCard key={l.key} l={l} today={today} />)}
               </div>
             </section>
           )}

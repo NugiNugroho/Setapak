@@ -8,6 +8,7 @@ import { loadHabits } from "@/lib/life-data";
 import { monthLabel, shiftMonth } from "@/lib/finance";
 import { Card } from "@/components/ui";
 import { HabitToggle } from "@/components/life/HabitToggle";
+import { WeekBadge } from "@/components/langkah/WeekBadge";
 import { Heatmap } from "@/components/tracks/Heatmap";
 import { loadTracks, summarizeTrack } from "@/lib/tracks-data";
 import { formatMetric, heatCells, DURATION_METRIC, type Metric } from "@/lib/tracks";
@@ -61,6 +62,7 @@ export default async function HabitDetail({ params, searchParams }: { params: Pr
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight">{h.kind === "break" ? `Berhenti: ${h.name}` : h.name}</h1>
         <span className="text-sm text-muted">{[stack && `setelah ${stack.anchor ?? stack.name}`, h.cue_location, describeFrequency(h.frequency), `Level ${h.level}`].filter(Boolean).join(" · ")}</span>
+        {h.week && <WeekBadge w={h.week} />}
         <div className="flex flex-wrap gap-1.5">
           {identity && <span className="rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent">Suara untuk: {identity.statement}</span>}
           {goal && <Link href="/manifestasi/goal" className="rounded-md bg-surface-2 px-2 py-1 text-xs font-semibold text-ink-2">🎯 {goal.title}</Link>}

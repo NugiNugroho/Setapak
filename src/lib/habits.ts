@@ -1,6 +1,14 @@
 import { addDays, weekday } from "./dates";
 
-export type Frequency = { type: "daily" } | { type: "weekly"; days: number[] };
+/**
+ * daily  = setiap hari
+ * weekly = hari tertentu (days: 0=Min … 6=Sab)
+ * times  = minimal N kali seminggu, hari bebas (Senin–Minggu); prefer = hari saran (opsional)
+ */
+export type Frequency =
+  | { type: "daily" }
+  | { type: "weekly"; days: number[] }
+  | { type: "times"; times: number; prefer?: number[] };
 
 export type Habit = {
   id: string;
@@ -30,12 +38,95 @@ export type Habit = {
 export type HabitStatus = "done" | "minimal" | "missed";
 export type HabitLog = { habit_id: string; log_date: string; status: HabitStatus };
 
+/** Bisa dicentang hari ini? Target mingguan muncul setiap hari. */
 export function isScheduled(h: Pick<Habit, "frequency">, date: string) {
   const f = h.frequency ?? { type: "daily" };
-  return f.type === "daily" || f.days.includes(weekday(date));
+  if (f.type === "daily" || f.type === "times") return true;
+  return f.days.includes(weekday(date));
 }
 
+export const isWeeklyTarget = (h: Pick<Habit, "frequency">): h is Pick<Habit, "frequency"> & { frequency: { type: "times"; times: number; prefer?: number[] } } =>
+  h.frequency?.type === "times";
+
 const kept = (s?: HabitStatus) => s === "done" || s === "minimal";
+
+/** Senin pada minggu tanggal tsb (minggu Senin–Minggu). */
+export function mondayOf(date: string) {
+  return addDays(date, -((weekday(date) + 6) % 7));
+}
+
+/** Jumlah hari dikerjakan dalam minggu (Senin–Minggu) yang memuat `date`, sampai `until`. */
+function doneInWeek(logs: Map<string, HabitStatus>, monday: string, until: string) {
+  let n = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i);
+    if (d > until) break;
+    if (kept(logs.get(d))) n++;
+  }
+  return n;
+}
+
+export type WeekProgress = { done: number; target: number; daysLeft: number; met: boolean; atRisk: boolean; preferToday: boolean };
+
+/** Progres minggu berjalan untuk langkah "x kali seminggu". */
+export function weekProgress(h: Habit, logs: Map<string, HabitStatus>, today: string): WeekProgress | null {
+  if (!isWeeklyTarget(h)) return null;
+  const target = Math.max(1, h.frequency.times);
+  const mon = mondayOf(today);
+  const done = doneInWeek(logs, mon, today);
+  const daysLeft = 7 - ((weekday(today) + 6) % 7); // termasuk hari ini
+  const need = Math.max(0, target - done);
+  const doneToday = kept(logs.get(today));
+  // Terancam bila sisa hari (yang masih bisa dipakai) tidak lebih banyak dari yang dibutuhkan.
+  const usable = daysLeft - (doneToday ? 1 : 0);
+  return {
+    done,
+    target,
+    daysLeft,
+    met: done >= target,
+    atRisk: need > 0 && usable <= need,
+    preferToday: !!h.frequency.prefer?.includes(weekday(today)),
+  };
+}
+
+/** Konsistensi mingguan: % minggu (yang sudah lewat, atau berjalan & sudah tercapai) dengan target tercapai. */
+function weeklyConsistency(h: Habit, logs: Map<string, HabitStatus>, today: string, weeks: number, createdDate: string) {
+  if (!isWeeklyTarget(h)) return null;
+  const target = Math.max(1, h.frequency.times);
+  const thisMon = mondayOf(today);
+  let total = 0, ok = 0;
+  for (let w = 0; w < weeks; w++) {
+    const mon = addDays(thisMon, -7 * w);
+    const sun = addDays(mon, 6);
+    if (sun < createdDate) break;
+    const met = doneInWeek(logs, mon, today) >= target;
+    if (w === 0 && !met) continue; // minggu berjalan belum dinilai
+    if (mon < createdDate && !met) continue; // minggu pembuatan yang tidak penuh
+    total++;
+    if (met) ok++;
+  }
+  return total ? Math.round((ok / total) * 100) : null;
+}
+
+/** Streak mingguan yang memaafkan: satu minggu gagal masih aman, dua minggu berturut-turut memutus. */
+function weeklyStreak(h: Habit, logs: Map<string, HabitStatus>, today: string, createdDate: string) {
+  const target = Math.max(1, (h.frequency as { times: number }).times);
+  const thisMon = mondayOf(today);
+  let streak = 0, gap = 0, graceUsed = false;
+  for (let w = 0; w < 60; w++) {
+    const mon = addDays(thisMon, -7 * w);
+    if (addDays(mon, 6) < createdDate) break;
+    const met = doneInWeek(logs, mon, today) >= target;
+    if (met) { streak++; gap = 0; }
+    else if (w === 0 || mon < createdDate) continue;
+    else {
+      gap++;
+      if (gap >= 2) break;
+      if (streak === 0) graceUsed = true;
+    }
+  }
+  return { streak, graceUsed };
+}
 
 /** Hari terjadwal dalam rentang [from, to], tidak sebelum habit dibuat. */
 export function scheduledDays(h: Habit, from: string, to: string, createdDate: string) {
@@ -49,6 +140,7 @@ export function scheduledDays(h: Habit, from: string, to: string, createdDate: s
  * supaya pagi hari tidak langsung menurunkan angka.
  */
 export function consistency(h: Habit, logs: Map<string, HabitStatus>, today: string, days: number, createdDate: string) {
+  if (isWeeklyTarget(h)) return weeklyConsistency(h, logs, today, Math.max(1, Math.round(days / 7)), createdDate);
   const from = addDays(today, -(days - 1));
   const sched = scheduledDays(h, from, today, createdDate).filter((d) => d !== today || kept(logs.get(d)));
   if (!sched.length) return null;
@@ -58,6 +150,7 @@ export function consistency(h: Habit, logs: Map<string, HabitStatus>, today: str
 
 /** Jumlah hari terjadwal berturut-turut yang terlewat, dihitung mundur dari kemarin. */
 export function missedStreak(h: Habit, logs: Map<string, HabitStatus>, today: string, createdDate: string) {
+  if (isWeeklyTarget(h)) return 0; // dinilai per minggu lewat weekProgress().atRisk
   let n = 0;
   let d = addDays(today, -1);
   for (let i = 0; i < 14 && d >= createdDate; i++, d = addDays(d, -1)) {
@@ -75,6 +168,7 @@ export function missedStreak(h: Habit, logs: Map<string, HabitStatus>, today: st
  * berturut-turut. Hari ini tidak memutus streak selama belum lewat.
  */
 export function habitStreak(h: Habit, logs: Map<string, HabitStatus>, today: string, createdDate: string) {
+  if (isWeeklyTarget(h)) return weeklyStreak(h, logs, today, createdDate);
   let streak = 0;
   let gap = 0;
   let graceUsed = false;
@@ -104,9 +198,13 @@ export function levelAdvice(c21: number | null, ageDays: number): "up" | "down" 
 
 export const STATUS_NEXT: Record<string, HabitStatus | null> = { none: "done", done: "minimal", minimal: null, missed: "done" };
 
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const sortMon = (d: number[]) => d.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+
 export function describeFrequency(f: Frequency) {
   if (!f || f.type === "daily") return "setiap hari";
-  const H = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+  if (f.type === "times") return `min. ${f.times}× seminggu${f.prefer?.length ? ` (biasanya ${sortMon(f.prefer).map((d) => HARI[d]).join(", ")})` : ""}`;
+  const H = HARI;
   return f.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => H[d]).join(", ");
 }
 

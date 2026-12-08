@@ -26,6 +26,7 @@ import { FocusCta } from "@/components/focus/FocusCta";
 import { RitualCard } from "@/components/ritual/RitualCard";
 import { TaskExamples } from "@/components/task/TaskExamples";
 import { Tip } from "@/components/Tip";
+import { WeekBadge } from "@/components/langkah/WeekBadge";
 import { AchievementToast } from "@/components/AchievementToast";
 import { awardAchievements } from "@/lib/achievements";
 import { signedUrls } from "@/lib/media";
@@ -105,7 +106,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
   const coverPath = coverPaths.length
     ? coverPaths[profile.prefs.coverRotate === false ? 0 : dayNumber(today) % coverPaths.length]
     : null;
-  const bestStreak = hab ? Math.max(0, ...hab.habits.map((h) => h.streak)) : null;
+  const bestStreak = hab ? Math.max(0, ...hab.habits.filter((h) => !h.week).map((h) => h.streak)) : null;
   const [coverMap, newBadges] = await Promise.all([
     coverPath ? signedUrls(supabase, [coverPath]) : null,
     atur ? [] : awardAchievements(supabase, { createdAt: profile.created_at, bestHabitStreak: bestStreak }),
@@ -154,7 +155,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
           forced={ritual === ritualKind}
           identity={identities[0]?.text ?? null}
           topCount={tasks.filter((t) => t.is_top).length}
-          habits={(hab?.habits ?? []).filter((h) => h.scheduledToday).map((h) => ({ id: h.id, name: h.name, icon: h.icon ?? null, today: h.today }))}
+          habits={(hab?.habits ?? []).filter((h) => h.dueToday).map((h) => ({ id: h.id, name: h.week ? `${h.name} (${Math.min(h.week.done, h.week.target)}/${h.week.target} minggu ini)` : h.name, icon: h.icon ?? null, today: h.today }))}
           gratitudeCount={(gratRes.data ?? []).length}
           tomorrowCount={tomorrowRes?.count ?? 0}
         />
@@ -255,16 +256,18 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
                 </BlockCard>
               );
             } else if (b.type === "habits" && hab) {
-              const list = hab.habits.filter((h) => h.scheduledToday);
-              const kept = list.filter((h) => h.today).length;
+              // Target mingguan ikut tampil setiap hari, diurutkan setelah jadwal harian.
+              const list = hab.habits.filter((h) => h.scheduledToday).sort((a, b) => Number(!!a.week) - Number(!!b.week));
+              const due = list.filter((h) => h.dueToday);
+              const kept = due.filter((h) => h.today).length;
               el = (
-                <BlockCard title={title} aside={list.length ? `${kept}/${list.length}` : undefined}>
+                <BlockCard title={title} aside={due.length ? `${kept}/${due.length}` : undefined}>
                   {list.length ? list.map((h) => (
                     <div key={h.id} className="flex min-h-12 items-center gap-2 border-t border-line-soft first:border-t-0">
                       <HabitToggle habitId={h.id} date={today} status={h.today} name={h.name} />
                       <Link href={`/manifestasi/habit/${h.id}`} className="flex min-w-0 flex-1 flex-col">
                         <span className="font-medium">{h.icon ? `${h.icon} ` : ""}{h.name}</span>
-                        {h.missed >= 1 && !h.today ? <span className="text-xs font-semibold text-warn">Jangan bolong dua kali{h.streak > 0 ? ` · centang hari ini, ${h.streak} langkah tetap aman` : ""}</span> : h.two_min_version ? <span className="truncate text-xs text-muted">minimal: {h.two_min_version}</span> : null}
+                        {h.week ? <WeekBadge w={h.week} compact /> : h.missed >= 1 && !h.today ? <span className="text-xs font-semibold text-warn">Jangan bolong dua kali{h.streak > 0 ? ` · centang hari ini, ${h.streak} langkah tetap aman` : ""}</span> : h.two_min_version ? <span className="truncate text-xs text-muted">minimal: {h.two_min_version}</span> : null}
                       </Link>
                       {h.streak > 1 && <span className="flex items-center gap-0.5 text-xs font-semibold text-[#9a4a1e]" title="Streak (satu kali bolong masih aman)">🔥{h.streak}</span>}
                     </div>

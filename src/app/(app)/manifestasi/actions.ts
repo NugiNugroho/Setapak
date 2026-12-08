@@ -75,8 +75,18 @@ export async function saveHabit(f: FormData) {
     track_id = s(f, "track_id");
   }
 
-  const days = f.getAll("days").map(Number);
-  const frequency = days.length && days.length < 7 ? { type: "weekly", days } : { type: "daily" };
+  const days = f.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6);
+  const mode = s(f, "freq_mode");
+  const frequency =
+    mode === "times"
+      ? {
+          type: "times",
+          times: Math.max(1, Math.min(6, Math.round(Number(s(f, "times")) || 2))),
+          prefer: f.getAll("prefer").map(Number).filter((d) => d >= 0 && d <= 6),
+        }
+      : mode === "daily" || !days.length || days.length === 7
+        ? { type: "daily" }
+        : { type: "weekly", days };
 
   const row = {
     identity_id,
