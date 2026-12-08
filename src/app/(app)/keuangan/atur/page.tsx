@@ -6,7 +6,7 @@ import { formatRupiah } from "@/lib/format";
 import { PageHeader, Card, Field } from "@/components/ui";
 import { FinanceNav } from "@/components/finance/FinanceNav";
 import {
-  saveWallet, setWalletArchived, saveCategory, setCategoryArchived, saveCustomField, setCustomFieldHidden,
+  saveWallet, setWalletArchived, deleteWallet, saveCategory, setCategoryArchived, saveCustomField, setCustomFieldHidden,
   deleteCustomField, saveTemplate, deleteTemplate, saveBudgets, copyBudgets,
 } from "../actions";
 
@@ -16,8 +16,8 @@ const WALLET_KIND = { cash: "Tunai", bank: "Bank", ewallet: "E-wallet", other: "
 const FIELD_TYPE = { text: "Teks", number: "Angka", select: "Pilihan tunggal", multiselect: "Pilihan ganda", date: "Tanggal", checkbox: "Centang" } as const;
 const COLORS = ["#C2714F", "#5A7FA8", "#2F6B5E", "#7A62A8", "#B08A2E", "#2F7D4F", "#B5473A", "#8C8A84"];
 
-export default async function AturKeuangan({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const { m: mp } = await searchParams;
+export default async function AturKeuangan({ searchParams }: { searchParams: Promise<{ m?: string; hapus?: string }> }) {
+  const { m: mp, hapus } = await searchParams;
   const { supabase, profile } = await requireProfile();
   const m = mp && /^\d{4}-\d{2}$/.test(mp) ? mp : todayISO(profile.timezone).slice(0, 7);
   const { start } = monthRange(m);
@@ -35,11 +35,24 @@ export default async function AturKeuangan({ searchParams }: { searchParams: Pro
   const activeCats = allCats.filter((c) => !c.archived);
   const catName = new Map(allCats.map((c) => [c.id, c.name]));
   const activeWallets = (wallets.data ?? []).filter((w) => !w.archived);
+  const txCounts = new Map(
+    await Promise.all(
+      (wallets.data ?? []).map(async (w) => {
+        const { count } = await supabase.from("transactions").select("id", { count: "exact", head: true }).or(`wallet_id.eq.${w.id},to_wallet_id.eq.${w.id}`);
+        return [w.id as string, count ?? 0] as const;
+      }),
+    ),
+  );
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader eyebrow="Keuangan" title="Dompet, kategori & budget" />
       <FinanceNav current="atur" m={m} />
+      {hapus === "konfirmasi" && (
+        <p role="alert" className="rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+          Dompet belum dihapus. Untuk menghapus beserta transaksinya, centang kotak konfirmasi dulu, atau pilih pindahkan ke dompet lain.
+        </p>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Dompet & rekening">
@@ -63,6 +76,31 @@ export default async function AturKeuangan({ searchParams }: { searchParams: Pro
                   <button className="btn btn-primary text-sm">Simpan</button>
                 </div>
               </form>
+              <details className="mb-2 rounded-xl border border-line-soft px-3 py-2">
+                <summary className="cursor-pointer text-xs font-semibold text-neg">Hapus dompet</summary>
+                <form action={deleteWallet.bind(null, w.id)} className="mt-2 flex flex-col gap-2 text-sm">
+                  {(txCounts.get(w.id) ?? 0) === 0 ? (
+                    <p className="text-xs text-muted">Belum ada transaksi di dompet ini, jadi aman dihapus.</p>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted">Ada <b>{txCounts.get(w.id)}</b> transaksi di dompet ini. Pilih yang terjadi pada transaksinya:</p>
+                      {(wallets.data ?? []).some((o) => o.id !== w.id) && (
+                        <label className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2">
+                          <span className="flex items-center gap-2"><input type="radio" name="mode" value="move" defaultChecked className="accent-[var(--accent)]" />Pindahkan ke dompet lain (saldo total tetap)</span>
+                          <select name="move_to" className="field text-sm" defaultValue={(wallets.data ?? []).find((o) => o.id !== w.id && !o.archived)?.id ?? (wallets.data ?? []).find((o) => o.id !== w.id)?.id}>
+                            {(wallets.data ?? []).filter((o) => o.id !== w.id).map((o) => <option key={o.id} value={o.id}>{o.name}{o.archived ? " (arsip)" : ""}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <label className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2">
+                        <span className="flex items-center gap-2"><input type="radio" name="mode" value="purge" defaultChecked={!(wallets.data ?? []).some((o) => o.id !== w.id)} className="accent-[var(--neg)]" />Hapus beserta semua transaksinya</span>
+                        <span className="flex items-center gap-2 pl-6 text-xs text-muted"><input type="checkbox" name="confirm" className="accent-[var(--neg)]" />Ya, saya paham transaksi ini tidak bisa dikembalikan (transfer ke/dari dompet lain ikut terhapus)</span>
+                      </label>
+                    </>
+                  )}
+                  <button className="btn self-start text-xs text-neg">Hapus dompet</button>
+                </form>
+              </details>
             </details>
           ))}
           <form action={saveWallet} className="grid grid-cols-2 gap-2 border-t border-line-soft pt-3">

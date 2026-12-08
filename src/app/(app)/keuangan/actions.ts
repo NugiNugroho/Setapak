@@ -99,6 +99,34 @@ export async function setWalletArchived(id: string, archived: boolean) {
   done();
 }
 
+/**
+ * Hapus dompet. Bila masih ada transaksi:
+ *  - mode "move": pindahkan semua transaksinya ke dompet lain (transfer yang jadi
+ *    ke dompet yang sama ikut dihapus karena tidak lagi bermakna), lalu hapus dompet;
+ *  - mode "purge": hapus dompet beserta semua transaksinya (butuh konfirmasi).
+ */
+export async function deleteWallet(id: string, f: FormData) {
+  const supabase = await ctx();
+  const mode = s(f, "mode");
+  const moveTo = s(f, "move_to");
+  const { count } = await supabase.from("transactions").select("id", { count: "exact", head: true }).or(`wallet_id.eq.${id},to_wallet_id.eq.${id}`);
+  if ((count ?? 0) > 0) {
+    if (mode === "move" && moveTo && moveTo !== id) {
+      await supabase.from("transactions").update({ wallet_id: moveTo }).eq("wallet_id", id);
+      await supabase.from("transactions").update({ to_wallet_id: moveTo }).eq("to_wallet_id", id);
+      // Transfer dari/ke dompet yang sama setelah dipindah: hapus.
+      const { data: self } = await supabase.from("transactions").select("id,wallet_id,to_wallet_id").eq("kind", "transfer").eq("wallet_id", moveTo).eq("to_wallet_id", moveTo);
+      if (self?.length) await supabase.from("transactions").delete().in("id", self.map((t) => t.id));
+    } else if (mode === "purge" && f.get("confirm") === "on") {
+      await supabase.from("transactions").delete().or(`wallet_id.eq.${id},to_wallet_id.eq.${id}`);
+    } else {
+      redirect("/keuangan/atur?hapus=konfirmasi");
+    }
+  }
+  await supabase.from("wallets").delete().eq("id", id);
+  done();
+}
+
 export async function saveCategory(f: FormData) {
   const supabase = await ctx();
   const id = s(f, "id");
