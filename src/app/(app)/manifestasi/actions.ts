@@ -202,6 +202,43 @@ export async function addIdentity(f: FormData) {
   done();
 }
 
+export async function updateIdentity(id: string, f: FormData) {
+  const supabase = await ctx();
+  const statement = s(f, "statement");
+  if (!statement) return;
+  await supabase.from("identities").update({ statement, area_id: s(f, "area_id") }).eq("id", id);
+  done();
+}
+
+/** Arsipkan: disembunyikan, langkah & riwayat tetap utuh. */
+export async function archiveIdentity(id: string, archived: boolean) {
+  const supabase = await ctx();
+  await supabase.from("identities").update({ archived }).eq("id", id);
+  done();
+}
+
+/**
+ * Hapus identitas dengan aman. Langkah yang tertaut WAJIB dipindah ke identitas
+ * lain lebih dulu (relasi di database menghapus langkah ikut serta bila tidak).
+ * Bila masih ada langkah dan tidak ada tujuan pindah, identitas diarsipkan saja.
+ */
+export async function deleteIdentitySafe(id: string, f?: FormData) {
+  const supabase = await ctx();
+  const moveTo = f ? s(f, "move_to") : null;
+  const { count } = await supabase.from("habits").select("id", { count: "exact", head: true }).eq("identity_id", id);
+  if ((count ?? 0) > 0) {
+    if (!moveTo || moveTo === id) {
+      await supabase.from("identities").update({ archived: true }).eq("id", id);
+      done();
+      return;
+    }
+    const { error } = await supabase.from("habits").update({ identity_id: moveTo }).eq("identity_id", id);
+    if (error) return;
+  }
+  await supabase.from("identities").delete().eq("id", id);
+  done();
+}
+
 // ---------------------------------------------------------------- Goal & milestone
 
 export async function saveGoal(f: FormData) {

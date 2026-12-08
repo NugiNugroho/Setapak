@@ -9,7 +9,7 @@ import { loadHabits, loadVotes, type HabitView } from "@/lib/life-data";
 import { PageHeader, Card, Empty } from "@/components/ui";
 import { LifeNav } from "@/components/life/LifeNav";
 import { HabitToggle } from "@/components/life/HabitToggle";
-import { addIdentity, setHabitLevel } from "./actions";
+import { addIdentity, setHabitLevel, updateIdentity, archiveIdentity, deleteIdentitySafe } from "./actions";
 
 export const metadata = { title: "Manifestasi" };
 
@@ -18,11 +18,13 @@ const STRIP = { done: "var(--accent)", minimal: "#93BFB2", missed: "#F3D3CA", no
 export default async function LifePage() {
   const { supabase, profile } = await requireProfile();
   const today = todayISO(profile.timezone);
-  const [{ habits, stacks, identities }, votes, areas] = await Promise.all([
+  const [{ habits, stacks, identities }, votes, areas, archivedRes] = await Promise.all([
     loadHabits(supabase, today, profile.timezone),
     loadVotes(supabase, today),
     supabase.from("life_areas").select("id,name").order("sort_order"),
+    supabase.from("identities").select("id,statement").eq("archived", true).order("updated_at", { ascending: false }),
   ]);
+  const archivedIds = archivedRes.data ?? [];
 
   const todayHabits = habits.filter((h) => h.scheduledToday);
   const dueHabits = todayHabits.filter((h) => h.dueToday);
@@ -63,7 +65,39 @@ export default async function LifePage() {
                     {days.map((d: number, idx: number) => <span key={idx} className="w-2.5 rounded-[3px]" style={{ height: `${Math.max(4, (d / max) * 36)}px`, background: i.color, opacity: idx === 6 ? 1 : 0.5 }} />)}
                   </div>
                 </div>
-                <span className="border-t border-line-soft pt-2 text-xs text-muted">{linked} langkah tertaut</span>
+                <details className="border-t border-line-soft pt-2">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs text-muted">
+                    <span>{linked} langkah tertaut</span>
+                    <span className="font-semibold text-accent">Ubah</span>
+                  </summary>
+                  <div className="mt-3 flex flex-col gap-3">
+                    <form action={updateIdentity.bind(null, i.id)} className="flex flex-col gap-2">
+                      <label className="flex flex-col gap-1 text-xs text-muted">Pernyataan
+                        <textarea name="statement" defaultValue={i.statement} required rows={2} className="field py-2 text-sm text-ink" /></label>
+                      <label className="flex flex-col gap-1 text-xs text-muted">Area
+                        <select name="area_id" defaultValue={i.area_id ?? ""} className="field text-sm"><option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+                      <button className="btn btn-primary self-start text-sm">Simpan</button>
+                    </form>
+                    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+                      <form action={archiveIdentity.bind(null, i.id, true)} className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-muted">Arsipkan: disembunyikan, langkah & riwayat tetap ada.</span>
+                        <button className="btn shrink-0 text-xs">Arsipkan</button>
+                      </form>
+                      <form action={deleteIdentitySafe.bind(null, i.id)} className="flex flex-col gap-2 border-t border-line-soft pt-2">
+                        {linked > 0 ? (
+                          identities.length > 1 ? (
+                            <label className="flex flex-col gap-1 text-xs text-muted">Hapus: pindahkan dulu {linked} langkah ke
+                              <select name="move_to" required className="field text-sm" defaultValue="">
+                                <option value="" disabled>Pilih identitas…</option>
+                                {identities.filter((o) => o.id !== i.id).map((o) => <option key={o.id} value={o.id}>{o.statement}</option>)}
+                              </select></label>
+                          ) : <span className="text-xs text-muted">Masih ada {linked} langkah dan tidak ada identitas lain untuk menampungnya, jadi identitas ini akan diarsipkan, bukan dihapus.</span>
+                        ) : <span className="text-xs text-muted">Hapus permanen identitas ini.</span>}
+                        <button className="btn self-start text-xs text-neg">{linked > 0 && identities.length > 1 ? "Pindahkan & hapus" : linked > 0 ? "Arsipkan" : "Hapus"}</button>
+                      </form>
+                    </div>
+                  </div>
+                </details>
               </section>
             );
           })}
@@ -72,6 +106,20 @@ export default async function LifePage() {
         <Card title="Mulai dari identitas">
           <p className="text-sm text-ink-2">Atomic Habits: perubahan yang bertahan dimulai dari <b>siapa yang ingin kamu jadi</b>, bukan dari target. Tulis satu identitas, lalu buat langkah kecil sebagai buktinya.</p>
         </Card>
+      )}
+
+      {archivedIds.length > 0 && (
+        <details className="px-1 text-sm">
+          <summary className="cursor-pointer text-xs font-semibold text-muted">Identitas diarsipkan ({archivedIds.length})</summary>
+          <ul className="mt-2 flex flex-col gap-1">
+            {archivedIds.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 rounded-lg bg-surface-2 px-3 py-2">
+                <span className="text-ink-2">{a.statement}</span>
+                <form action={archiveIdentity.bind(null, a.id, false)}><button className="btn min-h-8 text-xs">Pulihkan</button></form>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <details className="card px-5 py-3">

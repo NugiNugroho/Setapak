@@ -56,9 +56,12 @@ export async function addIdentity(form: FormData) {
   done();
 }
 
+/** Aman: bila masih ada langkah tertaut, identitas diarsipkan (langkah tidak ikut terhapus). */
 export async function deleteIdentity(id: string) {
   const { supabase } = await requireProfile();
-  await supabase.from("identities").delete().eq("id", id);
+  const { count } = await supabase.from("habits").select("id", { count: "exact", head: true }).eq("identity_id", id);
+  if ((count ?? 0) > 0) await supabase.from("identities").update({ archived: true }).eq("id", id);
+  else await supabase.from("identities").delete().eq("id", id);
   done();
 }
 

@@ -92,7 +92,7 @@ export default async function Pengaturan() {
       </form>
 
       <Section title="Identitas" id="identitas">
-        <p className="text-sm text-muted">“Aku adalah orang yang…”. Bisa dipakai sebagai sumber blok Afirmasi dan dikelola lengkap di modul Manifestasi.</p>
+        <p className="text-sm text-muted">“Aku adalah orang yang…”. Untuk mengubah teks, mengarsipkan, atau memindahkan langkahnya, buka <a href="/manifestasi" className="font-semibold text-accent">Manifestasi</a> → kartu identitas → Ubah. Menghapus di sini tidak ikut menghapus langkah: identitas yang masih punya langkah akan diarsipkan.</p>
         <ul className="flex flex-col">
           {identities?.map((i) => (
             <li key={i.id} className="flex min-h-12 items-center gap-3 border-t border-line-soft first:border-t-0">
