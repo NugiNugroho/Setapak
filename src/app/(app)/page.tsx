@@ -46,8 +46,10 @@ const SIZE: Record<string, string> = {
 const TASK_FIELDS =
   "id,title,notes,due_date,due_time,priority,is_top,energy,estimate_min,labels,someday,recurrence_rule,postpone_count,completed_at,parent_id";
 
-export default async function HariIni({ searchParams }: { searchParams: Promise<{ atur?: string; ritual?: string }> }) {
-  const { atur, ritual } = await searchParams;
+export default async function HariIni({ searchParams }: { searchParams: Promise<{ atur?: string; ritual?: string; tv?: string }> }) {
+  const { atur, ritual, tv: tvParam } = await searchParams;
+  // Tampilan blok task: "semua" (bawaan) atau "hari-ini".
+  const tv = tvParam === "hari-ini" ? "hari-ini" : "semua";
   const { supabase, profile } = await requireProfile();
   if (!profile.onboarded) redirect("/mulai");
   const tz = profile.timezone;
@@ -86,7 +88,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
       : part === "pagi" || part === "malam" ? part : null;
   const lifeOn = profile.enabled_modules.life !== false;
   const tomorrow = addDays(today, 1);
-  const [fin, hab, trk, quotesRes, coversRes, tomorrowRes] = await Promise.all([
+  const [fin, hab, trk, quotesRes, coversRes, tomorrowRes, allRes] = await Promise.all([
     want.has("finance")
       ? Promise.all([
           loadPrivacy(supabase),
@@ -101,7 +103,21 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
     ritualKind === "malam"
       ? supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).eq("due_date", tomorrow)
       : null,
+    want.has("tasks") && tv === "semua"
+      ? supabase
+          .from("tasks")
+          .select(TASK_FIELDS)
+          .is("parent_id", null)
+          .eq("someday", false)
+          .is("completed_at", null)
+          .or(`due_date.is.null,due_date.gt.${today}`)
+          .order("due_date", { nullsFirst: false })
+          .order("priority")
+          .order("due_time", { nullsFirst: false })
+          .limit(60)
+      : null,
   ]);
+  const laterTasks = (allRes?.data ?? []) as Task[];
   const coverPaths = (coversRes?.data ?? []).map((c) => c.path as string);
   const coverPath = coverPaths.length
     ? coverPaths[profile.prefs.coverRotate === false ? 0 : dayNumber(today) % coverPaths.length]
@@ -217,14 +233,45 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
               );
             } else if (b.type === "tasks") {
               const list = tasks.filter((t) => !t.is_top && (cfg.showDone !== false || !t.completed_at));
+              const upcoming = laterTasks.filter((t) => t.due_date);
+              const undated = laterTasks.filter((t) => !t.due_date);
+              const toggle = (
+                <span className="flex items-center gap-1" role="tablist" aria-label="Tampilan task">
+                  {([["semua", "Semua"], ["hari-ini", "Hari ini"]] as const).map(([k, l]) => (
+                    <Link key={k} href={k === "semua" ? "/" : "/?tv=hari-ini"} scroll={false} role="tab" aria-selected={tv === k}
+                      className={`rounded-full px-2.5 py-1 text-xs ${tv === k ? "bg-ink font-semibold text-bg" : "text-muted"}`}>{l}</Link>
+                  ))}
+                </span>
+              );
+              const group = (label: string, items: Task[], showDate: boolean) =>
+                items.length ? (
+                  <section key={label} className="flex flex-col">
+                    <h3 className="pt-2 text-[11px] font-bold tracking-wide text-muted uppercase">{label} · {items.length}</h3>
+                    {items.map((t) => <TaskItem key={t.id} task={t} today={today} showDate={showDate} />)}
+                  </section>
+                ) : null;
               el = (
-                <BlockCard title={title} aside={`${open} tersisa`}>
-                  <QuickAdd today={today} showDest view="hari-ini" />
-                  {list.length ? (
+                <BlockCard title={title} aside={toggle}>
+                  <QuickAdd today={today} showDest view={tv === "semua" ? "semua" : "hari-ini"} />
+                  {tv === "semua" ? (
+                    list.length + laterTasks.length ? (
+                      <div>
+                        {group("Hari ini", list, false)}
+                        {group("Mendatang", upcoming, true)}
+                        {group("Tanpa tanggal", undated, false)}
+                        {laterTasks.length >= 60 && <Link href="/task" className="block pt-2 text-xs font-semibold text-accent">Lihat semua di Task ›</Link>}
+                      </div>
+                    ) : tasks.length ? (
+                      <p className="py-2 text-sm text-muted">Tidak ada task lain.</p>
+                    ) : (
+                      <div className="py-2"><TaskExamples today={today} examples={["Minum segelas air", "Baca 10 halaman 20.00", "Rapikan meja kerja"]} /></div>
+                    )
+                  ) : list.length ? (
                     <div>{list.map((t) => <TaskItem key={t.id} task={t} today={today} />)}</div>
                   ) : (
                     tasks.length ? <p className="py-2 text-sm text-muted">Tidak ada task lain hari ini.</p> : <div className="py-2"><TaskExamples today={today} examples={["Minum segelas air", "Baca 10 halaman 20.00", "Rapikan meja kerja"]} /></div>
                   )}
+                  <span className="pt-1 text-[11px] text-muted">{open} task hari ini tersisa{tv === "semua" && laterTasks.length ? ` · ${laterTasks.length} lainnya` : ""}</span>
                 </BlockCard>
               );
             } else if (b.type === "gratitude") {
