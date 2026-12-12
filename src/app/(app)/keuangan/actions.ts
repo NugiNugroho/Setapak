@@ -248,9 +248,29 @@ export async function saveSavingsGoal(f: FormData) {
   done();
 }
 
-export async function deleteSavingsGoal(id: string) {
+/**
+ * Hapus tabungan / hutang-piutang. Transaksi yang tertaut (setor, tarik, bayar cicilan):
+ *  - mode "keep" (bawaan): tetap ada, menjadi pemasukan/pengeluaran biasa;
+ *  - mode "purge": ikut dihapus (saldo dompet kembali seolah transaksi itu tidak pernah ada).
+ */
+export async function deleteSavingsGoal(id: string, f?: FormData) {
   const supabase = await ctx();
+  if (f?.get("mode") === "purge") await supabase.from("transactions").delete().eq("savings_goal_id", id);
   await supabase.from("savings_goals").delete().eq("id", id);
+  done();
+}
+
+export async function deleteDebt(id: string, f?: FormData) {
+  const supabase = await ctx();
+  if (f?.get("mode") === "purge") await supabase.from("transactions").delete().eq("debt_id", id);
+  await supabase.from("debts").delete().eq("id", id);
+  done();
+}
+
+/** Hapus aset beserta riwayat nilainya. */
+export async function deleteAsset(id: string) {
+  const supabase = await ctx();
+  await supabase.from("assets").delete().eq("id", id);
   done();
 }
 

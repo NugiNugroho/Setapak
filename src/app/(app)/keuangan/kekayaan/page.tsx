@@ -7,8 +7,27 @@ import { Money, PrivacyToggle } from "@/components/Privacy";
 import { PageHeader, Card, Field, Bar, Empty } from "@/components/ui";
 import { FinanceNav } from "@/components/finance/FinanceNav";
 import {
-  saveSavingsGoal, deleteSavingsGoal, saveAsset, addValuation, setAssetArchived, saveDebt, setDebtStatus,
+  saveSavingsGoal, deleteSavingsGoal, saveAsset, addValuation, setAssetArchived, deleteAsset, saveDebt, setDebtStatus, deleteDebt,
 } from "../actions";
+
+/** Pilihan hapus untuk item yang punya transaksi tertaut. */
+function DeleteWithTx({ action, count, label, keepNote, purgeNote }: { action: (f: FormData) => void; count: number; label: string; keepNote: string; purgeNote: string }) {
+  return (
+    <details className="rounded-lg border border-line-soft px-3 py-1.5">
+      <summary className="cursor-pointer text-xs font-semibold text-neg">Hapus {label}</summary>
+      <form action={action} className="flex flex-col gap-2 py-2 text-xs">
+        {count > 0 ? (
+          <>
+            <span className="text-muted">Ada <b>{count}</b> transaksi yang tertaut. Pilih nasibnya:</span>
+            <label className="flex items-start gap-2"><input type="radio" name="mode" value="keep" defaultChecked className="mt-0.5 accent-[var(--accent)]" /><span>Simpan transaksinya: {keepNote}</span></label>
+            <label className="flex items-start gap-2"><input type="radio" name="mode" value="purge" className="mt-0.5 accent-[var(--neg)]" /><span>Hapus juga transaksinya: {purgeNote}</span></label>
+          </>
+        ) : <span className="text-muted">Belum ada transaksi tertaut, aman dihapus.</span>}
+        <button className="btn min-h-9 self-start text-xs text-neg"><Trash2 size={14} aria-hidden />Hapus</button>
+      </form>
+    </details>
+  );
+}
 
 export const metadata = { title: "Tabungan, aset & hutang" };
 
@@ -17,12 +36,16 @@ const ASSET_KIND = { investment: "Investasi", gold: "Emas", vehicle: "Kendaraan"
 export default async function Kekayaan() {
   const { supabase, profile } = await requireProfile();
   const today = todayISO(profile.timezone);
-  const [priv, sav, assets, debts] = await Promise.all([
+  const [priv, sav, assets, debts, linked, archivedAssets] = await Promise.all([
     loadPrivacy(supabase),
     supabase.from("savings_progress").select("*").order("created_at"),
     supabase.from("asset_latest").select("*").eq("archived", false).order("created_at"),
     supabase.from("debt_progress").select("*").order("status").order("created_at"),
+    supabase.from("transactions").select("savings_goal_id,debt_id").or("savings_goal_id.not.is.null,debt_id.not.is.null"),
+    supabase.from("assets").select("id,name").eq("archived", true).order("created_at"),
   ]);
+  const txCount = new Map<string, number>();
+  for (const t of linked.data ?? []) for (const k of [t.savings_goal_id, t.debt_id]) if (k) txCount.set(k, (txCount.get(k) ?? 0) + 1);
   const back = encodeURIComponent("/keuangan/kekayaan");
 
   return (
@@ -49,8 +72,14 @@ export default async function Kekayaan() {
                 <div className="flex gap-2">
                   <Link href={`/keuangan/transaksi/baru?kind=expense&s=${g.id}&back=${back}`} className="btn btn-primary min-h-9 text-sm">Setor</Link>
                   <Link href={`/keuangan/transaksi/baru?kind=income&s=${g.id}&back=${back}`} className="btn min-h-9 text-sm">Tarik</Link>
-                  <form action={deleteSavingsGoal.bind(null, g.id)} className="ml-auto"><button aria-label={`Hapus ${g.name}`} className="btn size-9 px-0 text-neg"><Trash2 size={15} aria-hidden /></button></form>
                 </div>
+                <DeleteWithTx
+                  action={deleteSavingsGoal.bind(null, g.id)}
+                  count={txCount.get(g.id) ?? 0}
+                  label="tabungan"
+                  keepNote="setoran tercatat sebagai pengeluaran biasa, penarikan sebagai pemasukan biasa."
+                  purgeNote="setoran & penarikan dihapus, saldo dompet kembali seperti sebelum menabung."
+                />
               </div>
             );
           }) : <Empty>Belum ada tujuan tabungan.</Empty>}
@@ -76,10 +105,33 @@ export default async function Kekayaan() {
                 <Field label="Nilai terbaru (Rp)" className="flex-1"><input name="value" inputMode="numeric" required className="field" /></Field>
                 <Field label="Tanggal"><input type="date" name="valued_at" defaultValue={today} className="field" /></Field>
                 <button className="btn">Perbarui</button>
-                <button formAction={setAssetArchived.bind(null, a.id, true)} aria-label="Arsipkan aset" className="btn size-11 px-0"><Archive size={15} aria-hidden /></button>
+                <button formAction={setAssetArchived.bind(null, a.id, true)} aria-label="Arsipkan aset" title="Arsipkan" className="btn size-11 px-0"><Archive size={15} aria-hidden /></button>
               </form>
+              <details className="mb-2 rounded-lg border border-line-soft px-3 py-1.5">
+                <summary className="cursor-pointer text-xs font-semibold text-neg">Hapus aset</summary>
+                <form action={deleteAsset.bind(null, a.id)} className="flex flex-col gap-2 py-2 text-xs">
+                  <span className="text-muted">Aset dan seluruh riwayat nilainya dihapus permanen. Kalau hanya ingin menyembunyikan, pakai tombol arsip.</span>
+                  <button className="btn min-h-9 self-start text-xs text-neg"><Trash2 size={14} aria-hidden />Hapus permanen</button>
+                </form>
+              </details>
             </details>
           )) : <Empty>Belum ada aset tercatat.</Empty>}
+          {(archivedAssets.data ?? []).length > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer text-xs font-semibold text-muted">Aset diarsipkan ({archivedAssets.data!.length})</summary>
+              <ul className="mt-2 flex flex-col gap-1">
+                {archivedAssets.data!.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-1.5">
+                    <span className="text-ink-2">{a.name}</span>
+                    <span className="flex gap-1">
+                      <form action={setAssetArchived.bind(null, a.id, false)}><button className="btn min-h-8 text-xs">Pulihkan</button></form>
+                      <form action={deleteAsset.bind(null, a.id)}><button className="btn min-h-8 text-xs text-neg">Hapus</button></form>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <form action={saveAsset} className="grid grid-cols-2 gap-2 border-t border-line-soft pt-3">
             <Field label="Nama aset"><input name="name" required placeholder="Emas 10 gr" className="field" /></Field>
             <Field label="Jenis">
@@ -113,12 +165,21 @@ export default async function Kekayaan() {
                       {d.installment ? <> · cicilan <Money amount={Number(d.installment)} sensitive={priv.debts} /></> : null}
                       {d.due_day ? ` · jatuh tempo tgl ${d.due_day}` : ""}
                     </span>
-                    {d.status === "open" && (
+                    {d.status === "open" ? (
                       <div className="flex gap-2">
                         <Link href={`/keuangan/transaksi/baru?kind=${payable ? "expense" : "income"}&d=${d.id}&back=${back}`} className="btn btn-primary min-h-9 text-sm">{payable ? "Bayar" : "Terima"}</Link>
                         <form action={setDebtStatus.bind(null, d.id, "closed")}><button className="btn min-h-9 text-sm">Tandai lunas</button></form>
                       </div>
+                    ) : (
+                      <form action={setDebtStatus.bind(null, d.id, "open")}><button className="btn min-h-9 text-xs">Buka lagi</button></form>
                     )}
+                    <DeleteWithTx
+                      action={deleteDebt.bind(null, d.id)}
+                      count={txCount.get(d.id) ?? 0}
+                      label={payable ? "hutang" : "piutang"}
+                      keepNote={payable ? "pembayaran cicilan tercatat sebagai pengeluaran biasa." : "pelunasan yang diterima tercatat sebagai pemasukan biasa."}
+                      purgeNote="transaksi pembayaran dihapus dan saldo dompet menyesuaikan."
+                    />
                   </div>
                 );
               })}
