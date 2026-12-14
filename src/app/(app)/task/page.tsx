@@ -34,7 +34,7 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
   if (v === "selesai") q = q.not("completed_at", "is", null).order("completed_at", { ascending: false }).limit(50);
   else {
     q = q.is("completed_at", null);
-    if (v === "semua") q = q.eq("someday", false).order("due_date", { nullsFirst: false });
+    if (v === "semua") q = q.order("due_date", { nullsFirst: false });
     else if (v === "mendatang") q = q.gt("due_date", today).order("due_date");
     else if (v === "someday") q = q.eq("someday", true);
     else q = q.lte("due_date", today).eq("someday", false);
@@ -47,19 +47,20 @@ export default async function TaskPage({ searchParams }: { searchParams: Promise
     q,
     Promise.all([
       supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null).lte("due_date", today).eq("someday", false),
-      supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null).eq("someday", false),
+      supabase.from("tasks").select("id", { count: "exact", head: true }).is("completed_at", null).is("parent_id", null),
     ]),
   ]);
   const tasks = (data ?? []) as Task[];
   const countFor: Record<string, number | null> = { "hari-ini": counts[0].count, semua: counts[1].count };
 
-  // "Semua": dikelompokkan Hari ini (termasuk terlambat) · Mendatang · Tanpa tanggal.
+  // "Semua": dikelompokkan Hari ini (termasuk terlambat) · Mendatang · Tanpa tanggal · Someday.
   const sections: { key: string; title: string; list: Task[]; showDate: boolean }[] =
     v === "semua"
       ? [
-          { key: "hari-ini", title: "Hari ini", list: tasks.filter((t) => t.due_date && t.due_date <= today), showDate: true },
-          { key: "mendatang", title: "Mendatang", list: tasks.filter((t) => t.due_date && t.due_date > today), showDate: true },
-          { key: "tanpa", title: "Tanpa tanggal", list: tasks.filter((t) => !t.due_date), showDate: false },
+          { key: "hari-ini", title: "Hari ini", list: tasks.filter((t) => !t.someday && t.due_date && t.due_date <= today), showDate: true },
+          { key: "mendatang", title: "Mendatang", list: tasks.filter((t) => !t.someday && t.due_date && t.due_date > today), showDate: true },
+          { key: "tanpa", title: "Tanpa tanggal", list: tasks.filter((t) => !t.due_date && !t.someday), showDate: false },
+          { key: "someday", title: "Someday", list: tasks.filter((t) => t.someday), showDate: false },
         ].filter((x) => x.list.length)
       : [];
 

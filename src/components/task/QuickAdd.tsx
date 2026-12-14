@@ -65,7 +65,7 @@ export function QuickAdd({
         if (showDest && view) {
           const to = viewOf(effective, today);
           // Di tab Semua, task yang bukan someday langsung terlihat.
-          const visible = to === view || (view === "semua" && to !== "someday");
+          const visible = to === view || view === "semua";
           setNotice(visible ? null : { text: `Ditambahkan ke ${VIEW_LABEL[to]}`, view: to === "tanpa" ? "semua" : to });
         }
       }

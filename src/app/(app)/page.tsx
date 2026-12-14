@@ -108,9 +108,8 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
           .from("tasks")
           .select(TASK_FIELDS)
           .is("parent_id", null)
-          .eq("someday", false)
           .is("completed_at", null)
-          .or(`due_date.is.null,due_date.gt.${today}`)
+          .or(`due_date.is.null,due_date.gt.${today},someday.eq.true`)
           .order("due_date", { nullsFirst: false })
           .order("priority")
           .order("due_time", { nullsFirst: false })
@@ -233,8 +232,9 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
               );
             } else if (b.type === "tasks") {
               const list = tasks.filter((t) => !t.is_top && (cfg.showDone !== false || !t.completed_at));
-              const upcoming = laterTasks.filter((t) => t.due_date);
-              const undated = laterTasks.filter((t) => !t.due_date);
+              const upcoming = laterTasks.filter((t) => t.due_date && !t.someday);
+              const undated = laterTasks.filter((t) => !t.due_date && !t.someday);
+              const someday = laterTasks.filter((t) => t.someday);
               const toggle = (
                 <span className="flex items-center gap-1" role="tablist" aria-label="Tampilan task">
                   {([["semua", "Semua"], ["hari-ini", "Hari ini"]] as const).map(([k, l]) => (
@@ -259,6 +259,7 @@ export default async function HariIni({ searchParams }: { searchParams: Promise<
                         {group("Hari ini", list, false)}
                         {group("Mendatang", upcoming, true)}
                         {group("Tanpa tanggal", undated, false)}
+                        {group("Someday", someday, false)}
                         {laterTasks.length >= 60 && <Link href="/task" className="block pt-2 text-xs font-semibold text-accent">Lihat semua di Task ›</Link>}
                       </div>
                     ) : tasks.length ? (
